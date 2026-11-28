@@ -15,7 +15,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
               }
             }
           }
@@ -26,24 +28,6 @@
       "post": {
         "summary": "美区保健品合规红线自检",
         "operationId": "checkCompliance",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -59,16 +43,8 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ComplianceResponse"
                 }
               }
             }
@@ -80,24 +56,6 @@
       "post": {
         "summary": "生成 3×3×3 爆款裂变脚本与 AI 钩子提示词方案",
         "operationId": "generateFissionPlan",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -113,16 +71,8 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/FissionPlanResponse"
                 }
               }
             }
@@ -134,24 +84,6 @@
       "post": {
         "summary": "调用 MAGI-2 / Seedance 2.5（或 Mock）生成前 4 秒 AI 钩子并自动入库",
         "operationId": "generateAiHook",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -167,16 +99,8 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/GenerateHookResponse"
                 }
               }
             }
@@ -188,24 +112,6 @@
       "post": {
         "summary": "4 段式防重模块化批量混剪（输出剪映草稿 / FFmpeg 竖屏成片 / 排期表）",
         "operationId": "batchProduceVideos",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -221,16 +127,8 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/BatchProduceResponse"
                 }
               }
             }
@@ -242,24 +140,6 @@
       "post": {
         "summary": "推送视频至多账号发布软件待审队列（强制二次合规校验）",
         "operationId": "queueVideoForPublish",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -275,16 +155,8 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/PublishQueueResponse"
                 }
               }
             }
@@ -333,6 +205,78 @@
         ],
         "title": "BatchProduceRequest"
       },
+      "BatchProduceResponse": {
+        "properties": {
+          "product": {
+            "type": "string",
+            "title": "Product",
+            "description": "产品代码"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine",
+            "description": "输出引擎"
+          },
+          "produced_count": {
+            "type": "integer",
+            "title": "Produced Count",
+            "description": "成功生成的条数"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProducedItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "生成结果列表"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product",
+          "engine",
+          "produced_count"
+        ],
+        "title": "BatchProduceResponse"
+      },
+      "ComplianceFinding": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "title": "Level",
+            "description": "风险级别"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "description": "风险类别"
+          },
+          "matched": {
+            "type": "string",
+            "title": "Matched",
+            "description": "命中的高危词"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "description": "违规原因"
+          },
+          "suggestion": {
+            "type": "string",
+            "title": "Suggestion",
+            "description": "安全合规替换建议"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "category",
+          "matched",
+          "reason",
+          "suggestion"
+        ],
+        "title": "ComplianceFinding"
+      },
       "ComplianceRequest": {
         "properties": {
           "text": {
@@ -346,6 +290,40 @@
           "text"
         ],
         "title": "ComplianceRequest"
+      },
+      "ComplianceResponse": {
+        "properties": {
+          "passed": {
+            "type": "boolean",
+            "title": "Passed",
+            "description": "是否全部合规通过"
+          },
+          "blocked": {
+            "type": "boolean",
+            "title": "Blocked",
+            "description": "是否存在致命红线词需要拦截"
+          },
+          "risk_count": {
+            "type": "integer",
+            "title": "Risk Count",
+            "description": "风险/提醒条数"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/ComplianceFinding"
+            },
+            "type": "array",
+            "title": "Findings",
+            "description": "详细风险列表"
+          }
+        },
+        "type": "object",
+        "required": [
+          "passed",
+          "blocked",
+          "risk_count"
+        ],
+        "title": "ComplianceResponse"
       },
       "FissionPlanRequest": {
         "properties": {
@@ -383,6 +361,90 @@
           "product"
         ],
         "title": "FissionPlanRequest"
+      },
+      "FissionPlanResponse": {
+        "properties": {
+          "product": {
+            "type": "string",
+            "title": "Product",
+            "description": "产品代码"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "生成变体数量"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/FissionVariant"
+            },
+            "type": "array",
+            "title": "Variants",
+            "description": "裂变方案列表"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product",
+          "count"
+        ],
+        "title": "FissionPlanResponse"
+      },
+      "FissionVariant": {
+        "properties": {
+          "variant_no": {
+            "type": "integer",
+            "title": "Variant No",
+            "description": "变体序号"
+          },
+          "product": {
+            "type": "string",
+            "title": "Product",
+            "description": "产品代码"
+          },
+          "target_model": {
+            "type": "string",
+            "title": "Target Model",
+            "description": "目标视频模型"
+          },
+          "angle": {
+            "type": "string",
+            "title": "Angle",
+            "description": "创意切入角度"
+          },
+          "persona": {
+            "type": "string",
+            "title": "Persona",
+            "description": "口吻人设"
+          },
+          "hook_text": {
+            "type": "string",
+            "title": "Hook Text",
+            "description": "前3秒英文大字报标题"
+          },
+          "ai_hook_prompt": {
+            "type": "string",
+            "title": "Ai Hook Prompt",
+            "description": "MAGI-2 / Seedance 2.5 英文提示词"
+          },
+          "vo_outline": {
+            "type": "string",
+            "title": "Vo Outline",
+            "description": "完整带货脚本大纲"
+          }
+        },
+        "type": "object",
+        "required": [
+          "variant_no",
+          "product",
+          "target_model",
+          "angle",
+          "persona",
+          "hook_text",
+          "ai_hook_prompt",
+          "vo_outline"
+        ],
+        "title": "FissionVariant"
       },
       "GenerateHookRequest": {
         "properties": {
@@ -436,18 +498,137 @@
         ],
         "title": "GenerateHookRequest"
       },
-      "HTTPValidationError": {
+      "GenerateHookResponse": {
         "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "type": "array",
-            "title": "Detail"
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "description": "运行模式：live 或 mock"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider",
+            "description": "使用的模型提供方"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "任务状态"
+          },
+          "saved_path": {
+            "type": "string",
+            "title": "Saved Path",
+            "description": "本地入库路径",
+            "default": ""
+          },
+          "clip_name": {
+            "type": "string",
+            "title": "Clip Name",
+            "description": "生成的片段文件名",
+            "default": ""
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "执行说明"
           }
         },
         "type": "object",
-        "title": "HTTPValidationError"
+        "required": [
+          "mode",
+          "provider",
+          "status",
+          "message"
+        ],
+        "title": "GenerateHookResponse"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "服务状态"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service",
+            "description": "服务名称"
+          },
+          "time": {
+            "type": "string",
+            "title": "Time",
+            "description": "服务器当前时间"
+          },
+          "magi2_mode": {
+            "type": "string",
+            "title": "Magi2 Mode",
+            "description": "MAGI-2 当前模式：live 或 mock"
+          },
+          "seedance_mode": {
+            "type": "string",
+            "title": "Seedance Mode",
+            "description": "Seedance 2.5 当前模式：live 或 mock"
+          },
+          "publish_api_mode": {
+            "type": "string",
+            "title": "Publish Api Mode",
+            "description": "发布软件 API 当前模式：live 或 mock"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "time",
+          "magi2_mode",
+          "seedance_mode",
+          "publish_api_mode"
+        ],
+        "title": "HealthResponse"
+      },
+      "ProducedItem": {
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "title": "Video Id",
+            "description": "视频唯一编号"
+          },
+          "hook_clip": {
+            "type": "string",
+            "title": "Hook Clip",
+            "description": "使用的开头素材文件名"
+          },
+          "hook_text": {
+            "type": "string",
+            "title": "Hook Text",
+            "description": "前3秒大字报标题"
+          },
+          "engine": {
+            "type": "string",
+            "title": "Engine",
+            "description": "使用的渲染引擎"
+          },
+          "output_path": {
+            "type": "string",
+            "title": "Output Path",
+            "description": "输出路径"
+          },
+          "preview_url_path": {
+            "type": "string",
+            "title": "Preview Url Path",
+            "description": "成片预览相对链接",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_id",
+          "hook_clip",
+          "hook_text",
+          "engine",
+          "output_path"
+        ],
+        "title": "ProducedItem"
       },
       "PublishQueueRequest": {
         "properties": {
@@ -491,16 +672,10 @@
             "default": "vertical_auto"
           },
           "schedule_time_est": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Schedule Time Est",
-            "description": "可选：美东发布时间，例如 2026-11-29 21:00 EST"
+            "description": "可选：美东发布时间，例如 2026-11-29 21:00 EST",
+            "default": ""
           }
         },
         "type": "object",
@@ -512,52 +687,56 @@
         ],
         "title": "PublishQueueRequest"
       },
-      "ValidationError": {
+      "PublishQueueResponse": {
         "properties": {
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "type": "array",
-            "title": "Location"
-          },
-          "msg": {
+          "mode": {
             "type": "string",
-            "title": "Message"
+            "title": "Mode",
+            "description": "运行模式：live 或 mock"
           },
-          "type": {
+          "status": {
             "type": "string",
-            "title": "Error Type"
+            "title": "Status",
+            "description": "入队状态"
           },
-          "input": {
-            "title": "Input"
+          "draft_only": {
+            "type": "boolean",
+            "title": "Draft Only",
+            "description": "是否为待审草稿模式"
           },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
+          "queue_file": {
+            "type": "string",
+            "title": "Queue File",
+            "description": "本地队列文件路径",
+            "default": ""
+          },
+          "queue_size": {
+            "type": "integer",
+            "title": "Queue Size",
+            "description": "当前队列总条数",
+            "default": 0
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "执行说明"
           }
         },
         "type": "object",
         "required": [
-          "loc",
-          "msg",
-          "type"
+          "mode",
+          "status",
+          "draft_only",
+          "message"
         ],
-        "title": "ValidationError"
+        "title": "PublishQueueResponse"
       }
     }
   },
   "servers": [
     {
-      "url": "https://你的公网域名或内网穿透地址",
-      "description": "替换为 cloudflared 临时公网地址或你的云服务器域名"
+      "url": "https://你的HTTPS域名",
+      "description": "替换为你的 HTTPS 域名"
     }
   ]
 }
