@@ -15,6 +15,7 @@ from typing import Literal
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -42,6 +43,14 @@ app = FastAPI(
         "支持合规红线检测、3×3×3 内容裂变规划、MAGI-2/Seedance 2.5 AI 钩子生成、模块化批量混剪（剪映草稿/FFmpeg成片）以及发布队列推送。"
     ),
     version="1.0.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # 静态暴露已渲染 MP4 目录，方便扣子/飞书伙伴直接预览或下载成片
@@ -97,7 +106,84 @@ class PublishQueueRequest(BaseModel):
     caption: str = Field(..., description="英文发布文案（系统会自动再跑一次合规防火墙）")
     hashtags: list[str] = Field(default_factory=lambda: ["#tiktokshop", "#wellnessroutine"], description="发布话题标签")
     account_group: str = Field(default="vertical_auto", description="目标分发矩阵分组（如 sleep_group / focus_group / krill_group）")
-    schedule_time_est: str | None = Field(default=None, description="可选：美东发布时间，例如 2026-11-29 21:00 EST")
+    schedule_time_est: str = Field(default="", description="可选：美东发布时间，例如 2026-11-29 21:00 EST")
+
+
+# -------------------- 响应体模型（严格显式 type: object，兼容扣子 OpenAPI 3.0 校验） --------------------
+
+class HealthResponse(BaseModel):
+    status: str = Field(..., description="服务状态")
+    service: str = Field(..., description="服务名称")
+    time: str = Field(..., description="服务器当前时间")
+    magi2_mode: str = Field(..., description="MAGI-2 当前模式：live 或 mock")
+    seedance_mode: str = Field(..., description="Seedance 2.5 当前模式：live 或 mock")
+    publish_api_mode: str = Field(..., description="发布软件 API 当前模式：live 或 mock")
+
+
+class ComplianceFinding(BaseModel):
+    level: str = Field(..., description="风险级别")
+    category: str = Field(..., description="风险类别")
+    matched: str = Field(..., description="命中的高危词")
+    reason: str = Field(..., description="违规原因")
+    suggestion: str = Field(..., description="安全合规替换建议")
+
+
+class ComplianceResponse(BaseModel):
+    passed: bool = Field(..., description="是否全部合规通过")
+    blocked: bool = Field(..., description="是否存在致命红线词需要拦截")
+    risk_count: int = Field(..., description="风险/提醒条数")
+    findings: list[ComplianceFinding] = Field(default_factory=list, description="详细风险列表")
+
+
+class FissionVariant(BaseModel):
+    variant_no: int = Field(..., description="变体序号")
+    product: str = Field(..., description="产品代码")
+    target_model: str = Field(..., description="目标视频模型")
+    angle: str = Field(..., description="创意切入角度")
+    persona: str = Field(..., description="口吻人设")
+    hook_text: str = Field(..., description="前3秒英文大字报标题")
+    ai_hook_prompt: str = Field(..., description="MAGI-2 / Seedance 2.5 英文提示词")
+    vo_outline: str = Field(..., description="完整带货脚本大纲")
+
+
+class FissionPlanResponse(BaseModel):
+    product: str = Field(..., description="产品代码")
+    count: int = Field(..., description="生成变体数量")
+    variants: list[FissionVariant] = Field(default_factory=list, description="裂变方案列表")
+
+
+class GenerateHookResponse(BaseModel):
+    mode: str = Field(..., description="运行模式：live 或 mock")
+    provider: str = Field(..., description="使用的模型提供方")
+    status: str = Field(..., description="任务状态")
+    saved_path: str = Field(default="", description="本地入库路径")
+    clip_name: str = Field(default="", description="生成的片段文件名")
+    message: str = Field(..., description="执行说明")
+
+
+class ProducedItem(BaseModel):
+    video_id: str = Field(..., description="视频唯一编号")
+    hook_clip: str = Field(..., description="使用的开头素材文件名")
+    hook_text: str = Field(..., description="前3秒大字报标题")
+    engine: str = Field(..., description="使用的渲染引擎")
+    output_path: str = Field(..., description="输出路径")
+    preview_url_path: str = Field(default="", description="成片预览相对链接")
+
+
+class BatchProduceResponse(BaseModel):
+    product: str = Field(..., description="产品代码")
+    engine: str = Field(..., description="输出引擎")
+    produced_count: int = Field(..., description="成功生成的条数")
+    items: list[ProducedItem] = Field(default_factory=list, description="生成结果列表")
+
+
+class PublishQueueResponse(BaseModel):
+    mode: str = Field(..., description="运行模式：live 或 mock")
+    status: str = Field(..., description="入队状态")
+    draft_only: bool = Field(..., description="是否为待审草稿模式")
+    queue_file: str = Field(default="", description="本地队列文件路径")
+    queue_size: int = Field(default=0, description="当前队列总条数")
+    message: str = Field(..., description="执行说明")
 
 
 # -------------------- 裂变模板预设 --------------------
@@ -177,18 +263,15 @@ FISSION_SEEDS: dict[str, list[dict[str, str]]] = {
 
 # -------------------- API 路由 --------------------
 
-@app.get("/health", summary="健康检查与外部接口状态", operation_id="healthCheck")
+@app.get("/health", summary="健康检查与外部接口状态", operation_id="healthCheck", response_model=HealthResponse)
 def health_check():
     return {
         "status": "ok",
         "service": "TASTAKE Agent Backend",
         "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "integrations": {
-            "magi2_mode": "live" if (os.getenv("MAGI2_API_BASE_URL") and os.getenv("MAGI2_API_KEY")) else "mock",
-            "seedance_mode": "live" if (os.getenv("SEEDANCE_API_BASE_URL") and os.getenv("SEEDANCE_API_KEY")) else "mock",
-            "publish_api_mode": "live" if (os.getenv("PUBLISH_API_BASE_URL") and os.getenv("PUBLISH_API_KEY")) else "mock",
-            "jianying_draft_dir_exists": Path(os.getenv("JIANYING_DRAFT_DIR") or DEFAULT_JIANYING_DIR).exists(),
-        },
+        "magi2_mode": "live" if (os.getenv("MAGI2_API_BASE_URL") and os.getenv("MAGI2_API_KEY")) else "mock",
+        "seedance_mode": "live" if (os.getenv("SEEDANCE_API_BASE_URL") and os.getenv("SEEDANCE_API_KEY")) else "mock",
+        "publish_api_mode": "live" if (os.getenv("PUBLISH_API_BASE_URL") and os.getenv("PUBLISH_API_KEY")) else "mock",
     }
 
 
@@ -196,6 +279,7 @@ def health_check():
     "/api/v1/compliance/check",
     summary="美区保健品合规红线自检",
     operation_id="checkCompliance",
+    response_model=ComplianceResponse,
     dependencies=[Depends(verify_token)],
 )
 def api_check_compliance(req: ComplianceRequest):
@@ -213,6 +297,7 @@ def api_check_compliance(req: ComplianceRequest):
     "/api/v1/fission/plan",
     summary="生成 3×3×3 爆款裂变脚本与 AI 钩子提示词方案",
     operation_id="generateFissionPlan",
+    response_model=FissionPlanResponse,
     dependencies=[Depends(verify_token)],
 )
 def api_fission_plan(req: FissionPlanRequest):
@@ -241,6 +326,7 @@ def api_fission_plan(req: FissionPlanRequest):
     "/api/v1/hooks/generate",
     summary="调用 MAGI-2 / Seedance 2.5（或 Mock）生成前 4 秒 AI 钩子并自动入库",
     operation_id="generateAiHook",
+    response_model=GenerateHookResponse,
     dependencies=[Depends(verify_token)],
 )
 def api_generate_hook(req: GenerateHookRequest):
@@ -264,7 +350,14 @@ def api_generate_hook(req: GenerateHookRequest):
             duration_sec=req.duration_sec,
             reference_image_urls=req.reference_image_urls,
         )
-        return result
+        return {
+            "mode": result.get("mode", "mock"),
+            "provider": result.get("provider", req.provider),
+            "status": result.get("status", "ready"),
+            "saved_path": result.get("saved_path", ""),
+            "clip_name": result.get("clip_name", ""),
+            "message": result.get("message", "ok"),
+        }
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 
@@ -273,6 +366,7 @@ def api_generate_hook(req: GenerateHookRequest):
     "/api/v1/videos/batch-produce",
     summary="4 段式防重模块化批量混剪（输出剪映草稿 / FFmpeg 竖屏成片 / 排期表）",
     operation_id="batchProduceVideos",
+    response_model=BatchProduceResponse,
     dependencies=[Depends(verify_token)],
 )
 def api_batch_produce(req: BatchProduceRequest):
@@ -314,7 +408,7 @@ def api_batch_produce(req: BatchProduceRequest):
             "hook_text": item["hook_text"],
             "engine": req.engine,
             "output_path": str(mp4_path) if req.engine == "ffmpeg" else str(Path(draft_dir) / item["video_id"]),
-            "preview_url_path": f"/files/rendered_mp4/{item['video_id']}.mp4" if req.engine == "ffmpeg" else None,
+            "preview_url_path": f"/files/rendered_mp4/{item['video_id']}.mp4" if req.engine == "ffmpeg" else "",
         })
 
     batch_mix.append_used_log(ROOT_DIR / "logs" / "used_combos.csv", records)
@@ -330,6 +424,7 @@ def api_batch_produce(req: BatchProduceRequest):
     "/api/v1/publish/queue",
     summary="推送视频至多账号发布软件待审队列（强制二次合规校验）",
     operation_id="queueVideoForPublish",
+    response_model=PublishQueueResponse,
     dependencies=[Depends(verify_token)],
 )
 def api_publish_queue(req: PublishQueueRequest):
@@ -344,15 +439,23 @@ def api_publish_queue(req: PublishQueueRequest):
             },
         )
     try:
-        return providers.push_to_publish_software(
+        res = providers.push_to_publish_software(
             video_id=req.video_id,
             product=req.product,
             video_path=req.video_path,
             caption=req.caption,
             hashtags=req.hashtags,
             account_group=req.account_group,
-            schedule_time_est=req.schedule_time_est,
+            schedule_time_est=req.schedule_time_est or None,
         )
+        return {
+            "mode": res.get("mode", "mock"),
+            "status": res.get("status", "pending_review"),
+            "draft_only": bool(res.get("draft_only", True)),
+            "queue_file": res.get("queue_file", ""),
+            "queue_size": int(res.get("queue_size", 0)),
+            "message": res.get("message", "ok"),
+        }
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 
