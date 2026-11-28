@@ -18,6 +18,7 @@ output/*.csv
 output/*.json
 logs/*.csv
 logs/*.log
+tools/
 
 # 保留空目录结构与示例 hooks.txt
 !assets/**/hooks.txt
