@@ -1,0 +1,563 @@
+{
+  "openapi": "3.0.2",
+  "info": {
+    "title": "TASTAKE TikTok 带货视频智能体插件 API",
+    "description": "专为 TASTAKE 美区保健品（南极磷虾油 / Focus Pouch / 睡眠软糖）打造的自动化带货视频插件后端：支持合规红线检测、3×3×3 内容裂变规划、MAGI-2/Seedance 2.5 AI 钩子生成、模块化批量混剪（剪映草稿/FFmpeg成片）以及发布队列推送。",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "健康检查与外部接口状态",
+        "operationId": "healthCheck",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/check": {
+      "post": {
+        "summary": "美区保健品合规红线自检",
+        "operationId": "checkCompliance",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComplianceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fission/plan": {
+      "post": {
+        "summary": "生成 3×3×3 爆款裂变脚本与 AI 钩子提示词方案",
+        "operationId": "generateFissionPlan",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FissionPlanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/hooks/generate": {
+      "post": {
+        "summary": "调用 MAGI-2 / Seedance 2.5（或 Mock）生成前 4 秒 AI 钩子并自动入库",
+        "operationId": "generateAiHook",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateHookRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/videos/batch-produce": {
+      "post": {
+        "summary": "4 段式防重模块化批量混剪（输出剪映草稿 / FFmpeg 竖屏成片 / 排期表）",
+        "operationId": "batchProduceVideos",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchProduceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/publish/queue": {
+      "post": {
+        "summary": "推送视频至多账号发布软件待审队列（强制二次合规校验）",
+        "operationId": "queueVideoForPublish",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishQueueRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BatchProduceRequest": {
+        "properties": {
+          "product": {
+            "type": "string",
+            "enum": [
+              "krill_oil",
+              "focus_pouch",
+              "sleep_gummies"
+            ],
+            "title": "Product",
+            "description": "产品代码：krill_oil / focus_pouch / sleep_gummies"
+          },
+          "count": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "description": "本次批量生成不重复视频/草稿条数",
+            "default": 3
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "jianying",
+              "ffmpeg",
+              "plan"
+            ],
+            "title": "Engine",
+            "description": "输出引擎：jianying(生成本地剪映草稿) / ffmpeg(直接渲染竖屏MP4) / plan(只生成去重排期表)",
+            "default": "ffmpeg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product"
+        ],
+        "title": "BatchProduceRequest"
+      },
+      "ComplianceRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "待检查的英文脚本、大字报标题、字幕或 AI 画面提示词"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ComplianceRequest"
+      },
+      "FissionPlanRequest": {
+        "properties": {
+          "product": {
+            "type": "string",
+            "enum": [
+              "krill_oil",
+              "focus_pouch",
+              "sleep_gummies"
+            ],
+            "title": "Product",
+            "description": "产品代码：krill_oil(南极磷虾油) / focus_pouch(专注Pouch) / sleep_gummies(睡眠软糖)"
+          },
+          "count": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "description": "需要裂变的创意变体数量（1~30）",
+            "default": 3
+          },
+          "preferred_model": {
+            "type": "string",
+            "enum": [
+              "magi2",
+              "seedance"
+            ],
+            "title": "Preferred Model",
+            "description": "目标 AI 钩子模型：magi2 或 seedance",
+            "default": "magi2"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product"
+        ],
+        "title": "FissionPlanRequest"
+      },
+      "GenerateHookRequest": {
+        "properties": {
+          "product": {
+            "type": "string",
+            "enum": [
+              "krill_oil",
+              "focus_pouch",
+              "sleep_gummies"
+            ],
+            "title": "Product",
+            "description": "产品代码：krill_oil / focus_pouch / sleep_gummies"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "magi2",
+              "seedance",
+              "mock"
+            ],
+            "title": "Provider",
+            "description": "视频生成模型：magi2 / seedance / mock",
+            "default": "magi2"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt",
+            "description": "英文视频生成提示词（建议先过合规检查）"
+          },
+          "duration_sec": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 3.0,
+            "title": "Duration Sec",
+            "description": "AI 钩子时长（推荐 4~5 秒）",
+            "default": 4
+          },
+          "reference_image_urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reference Image Urls",
+            "description": "可选：TASTAKE 产品高清参考图链接，用于锁定瓶身不变形"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product",
+          "prompt"
+        ],
+        "title": "GenerateHookRequest"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "PublishQueueRequest": {
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "title": "Video Id",
+            "description": "视频编号（来自批量混剪接口返回的 video_id）"
+          },
+          "product": {
+            "type": "string",
+            "enum": [
+              "krill_oil",
+              "focus_pouch",
+              "sleep_gummies"
+            ],
+            "title": "Product",
+            "description": "产品代码"
+          },
+          "video_path": {
+            "type": "string",
+            "title": "Video Path",
+            "description": "视频本地路径或下载链接"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption",
+            "description": "英文发布文案（系统会自动再跑一次合规防火墙）"
+          },
+          "hashtags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hashtags",
+            "description": "发布话题标签"
+          },
+          "account_group": {
+            "type": "string",
+            "title": "Account Group",
+            "description": "目标分发矩阵分组（如 sleep_group / focus_group / krill_group）",
+            "default": "vertical_auto"
+          },
+          "schedule_time_est": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Time Est",
+            "description": "可选：美东发布时间，例如 2026-11-29 21:00 EST"
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_id",
+          "product",
+          "video_path",
+          "caption"
+        ],
+        "title": "PublishQueueRequest"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://你的公网域名或内网穿透地址",
+      "description": "替换为 cloudflared 临时公网地址或你的云服务器域名"
+    }
+  ]
+}

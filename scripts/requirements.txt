@@ -1,0 +1,12 @@
+# 剪映专业版自动生成草稿
+pyJianYingDraft
+
+# 如需国际版 CapCut，可取消下面注释安装：
+# pyCapCut
+
+# 智能体后端 API 服务（供国内版扣子 coze.cn / Dify / n8n 调用）
+fastapi
+uvicorn
+httpx
+python-dotenv
+pydantic

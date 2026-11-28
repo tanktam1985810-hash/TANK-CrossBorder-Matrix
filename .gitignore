@@ -1,0 +1,23 @@
+# Python & 环境变量（严禁把真实 API Key 提交到 GitHub！）
+.env
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 大体积视频/音频素材与渲染产物（大文件走云盘/OSS，不进 Git 仓库）
+assets/**/*.mp4
+assets/**/*.mov
+assets/**/*.m4v
+assets/**/*.mkv
+assets/**/*.mp3
+assets/**/*.wav
+assets/**/*.m4a
+output/rendered_mp4/
+output/*.csv
+output/*.json
+logs/*.csv
+logs/*.log
+
+# 保留空目录结构与示例 hooks.txt
+!assets/**/hooks.txt
