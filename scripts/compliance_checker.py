@@ -32,7 +32,7 @@ COMPLIANCE_RULES = [
     # --- Focus Pouch 专属雷区（烟草/尼古丁误判 + ADHD）---
     (r"\b(zyn|snus|dip\s*pouch|lip\s*pillow|upper\s*decky|nic\s*hit|buzz)\b", "🔴 致命", "Focus Pouch 烟草误判", "极易触发 TikTok 烟草/尼古丁机审封禁！", "删除烟草暗语，改为 clean focus pouch / pocket-sized focus"),
     (r"\b(quit\s*(nicotine|smoking|vaping)|stop\s*(smoking|vaping)|tobacco\s*alternative|nicotine\s*alternative)\b", "🔴 致命", "Focus Pouch 戒烟宣称", "“戒烟/替烟”直接触发受限商品审核", "直接正面写 100% Nicotine-Free, Zero Tobacco, Clean Focus"),
-    (r"\b(adhd|add|adderall|ritalin|attention\s*disorder)\b", "🔴 致命", "Focus Pouch 疾病/处方药", "严禁关联 ADHD 或精神类处方药", "改为 supports clean daily focus / helps stay locked in"),
+    (r"\b(adhd|adderall|ritalin|attention\s*disorder)\b", "🔴 致命", "Focus Pouch 疾病/处方药", "严禁关联 ADHD 或精神类处方药", "改为 supports clean daily focus / helps stay locked in"),
     (r"\bbrain\s*fog\b", "🟠 高危", "Focus Pouch 症状擦边", "部分机审会把 brain fog 归为医疗症状", "改为 afternoon slump / midday fatigue / stay sharp"),
 
     # --- 睡眠软糖专属雷区 ---
