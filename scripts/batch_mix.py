@@ -29,6 +29,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT_DIR = SCRIPT_DIR.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 import compliance_checker  # noqa: E402
+import tts_subtitle  # noqa: E402
 
 PRODUCTS = ["krill_oil", "focus_pouch", "sleep_gummies"]
 STAGES = ["01_Hook", "02_Pain", "03_Product", "04_CTA"]
@@ -127,10 +128,54 @@ def append_used_log(log_file: Path, records: list[dict]):
         writer.writerows(records)
 
 
-def build_unique_combos(product: str, count: int, seed: int | None = None) -> list[dict]:
+def ensure_demo_assets_if_empty(product: str) -> bool:
+    """当服务器/本地首次测试尚未放入真实素材时，自动生成 4 段 2s 占位视频以便云端插件立刻跑通验证"""
+    product_dir = ROOT_DIR / "assets" / product
+    seeded = False
+    colors = {
+        "01_Hook": "0x991b1b" if product == "krill_oil" else ("0x0f766e" if product == "focus_pouch" else "0x312e81"),
+        "02_Pain": "0x1e293b",
+        "03_Product": "0x1e3a8a",
+        "04_CTA": "0x0f766e",
+    }
+    if not shutil.which("ffmpeg"):
+        return False
+    for stage in STAGES:
+        stage_dir = product_dir / stage
+        stage_dir.mkdir(parents=True, exist_ok=True)
+        if not list_media(stage_dir, VIDEO_EXTS):
+            out_clip = stage_dir / f"DEMO_{stage.lower()}_01.mp4"
+            cmd = [
+                "ffmpeg", "-y",
+                "-f", "lavfi", "-i", f"color=c={colors[stage]}:s=1080x1920:d=2",
+                "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+                "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                str(out_clip), "-loglevel", "error",
+            ]
+            subprocess.run(cmd, check=False)
+            seeded = True
+    return seeded
+
+
+def _escape_ffmpeg_ass_path(path: Path) -> str:
+    """跨平台（Windows/Linux）安全转义 FFmpeg ass 滤镜路径"""
+    s = str(path.resolve()).replace("\\", "/")
+    s = s.replace(":", "\\:").replace("'", "\\'")
+    return s
+
+
+def build_unique_combos(
+    product: str,
+    count: int,
+    seed: int | None = None,
+    demo_if_empty: bool = False,
+) -> list[dict]:
     """基于 4 段素材笛卡尔积生成互不重复（且与历史不撞车）的混剪组合"""
     if seed is not None:
         random.seed(seed)
+
+    if demo_if_empty:
+        ensure_demo_assets_if_empty(product)
 
     product_dir = ROOT_DIR / "assets" / product
     stage_files = {}
@@ -285,14 +330,27 @@ def export_jianying_or_capcut(combos: list[dict], engine: str, draft_dir: str):
         print(f"🎬 已生成草稿：{draft_name}（总时长约 {cursor_us / 1_000_000:.1f}s，Hook: {item['clips'][0].name}）")
 
 
-def export_ffmpeg(combos: list[dict]):
-    """直接用 FFmpeg 批量拼装并加入微弱防查重扰动，输出 1080x1920 MP4"""
+def export_ffmpeg(
+    combos: list[dict],
+    vo_script: str = "",
+    tts_voice: str = "en-US-AriaNeural",
+    burn_subtitles: bool = True,
+):
+    """直接用 FFmpeg 批量拼装并加入微弱防查重扰动 + 自动英文配音(TTS) + 自动烧录 TikTok 安全区字幕，输出 1080x1920 MP4"""
     if not shutil.which("ffmpeg"):
         print("❌ 本机未检测到 ffmpeg，请先安装 FFmpeg 并加入系统 PATH，或改用 --engine plan / jianying。")
         sys.exit(1)
 
+    if vo_script.strip():
+        findings = compliance_checker.check_text(vo_script)
+        fatal = [f for f in findings if "致命" in f["level"]]
+        if fatal:
+            raise ValueError(f"配音脚本命中合规红线词：{fatal[0]['matched']} -> {fatal[0]['reason']}")
+
     out_dir = ROOT_DIR / "output" / "rendered_mp4"
+    tmp_dir = ROOT_DIR / "output" / "_tts_sub_cache"
     out_dir.mkdir(parents=True, exist_ok=True)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
 
     for item in combos:
         out_path = out_dir / f"{item['video_id']}.mp4"
@@ -301,12 +359,26 @@ def export_ffmpeg(combos: list[dict]):
         saturation = round(random.uniform(0.98, 1.05), 3)
         zoom = round(random.uniform(1.02, 1.06), 3)
 
+        # 自动生成英文 TTS 配音 + TikTok 安全区 ASS 字幕（含顶部 Hook 大字报与滚动英文字幕）
+        auto_vo_path: Path | None = None
+        ass_path: Path | None = None
+        if vo_script.strip() or burn_subtitles:
+            try:
+                auto_vo_path, ass_path = tts_subtitle.generate_vo_and_subtitles(
+                    vo_script=vo_script.strip(),
+                    hook_text=item.get("hook_text", ""),
+                    out_dir=tmp_dir,
+                    stem=item["video_id"],
+                    voice=tts_voice,
+                )
+            except Exception as exc:
+                print(f"⚠️ TTS/字幕生成回退（将继续渲染画面）：{exc}")
+
         inputs = []
         filter_parts = []
         concat_streams = []
         for idx, clip in enumerate(item["clips"]):
             inputs.extend(["-i", str(clip)])
-            # 统一缩放到 1080x1920 竖屏 + 微裁切放大 + 轻微调色 + 微变速（破坏画面哈希）
             w_zoom = int(1080 * zoom)
             h_zoom = int(1920 * zoom)
             filter_parts.append(
@@ -318,15 +390,21 @@ def export_ffmpeg(combos: list[dict]):
             concat_streams.append(f"[v{idx}]")
 
         n = len(item["clips"])
-        filter_parts.append(f"{''.join(concat_streams)}concat=n={n}:v=1:a=0[vout]")
+        if burn_subtitles and ass_path and ass_path.exists():
+            escaped_ass = _escape_ffmpeg_ass_path(ass_path)
+            filter_parts.append(f"{''.join(concat_streams)}concat=n={n}:v=1:a=0[vcat]")
+            filter_parts.append(f"[vcat]ass='{escaped_ass}'[vout]")
+        else:
+            filter_parts.append(f"{''.join(concat_streams)}concat=n={n}:v=1:a=0[vout]")
 
         cmd = ["ffmpeg", "-y", *inputs]
         audio_map = []
-        if item["vo"]:
+        chosen_vo = auto_vo_path or item.get("vo")
+        if chosen_vo and Path(chosen_vo).exists():
             vo_idx = n
-            cmd.extend(["-i", str(item["vo"])])
+            cmd.extend(["-i", str(chosen_vo)])
             audio_map = ["-map", f"{vo_idx}:a", "-c:a", "aac", "-shortest"]
-        elif item["bgm"]:
+        elif item.get("bgm") and Path(item["bgm"]).exists():
             bgm_idx = n
             cmd.extend(["-i", str(item["bgm"])])
             audio_map = ["-map", f"{bgm_idx}:a", "-c:a", "aac", "-shortest"]
@@ -340,12 +418,12 @@ def export_ffmpeg(combos: list[dict]):
             str(out_path),
         ])
 
-        print(f"⚙️ 正在渲染：{out_path.name} ...")
+        print(f"⚙️ 正在渲染：{out_path.name}（TTS={'开' if auto_vo_path else '无'}, 字幕={'开' if (burn_subtitles and ass_path) else '关'}）...")
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode != 0:
             print(f"❌ 渲染失败 {out_path.name}：\n{res.stderr[-400:]}")
-        else:
-            print(f"✅ 渲染完成：{out_path}")
+            raise RuntimeError(f"FFmpeg 渲染失败: {res.stderr[-300:]}")
+        print(f"✅ 渲染完成：{out_path}")
 
 
 def main():
@@ -356,6 +434,10 @@ def main():
     parser.add_argument("--engine", choices=["plan", "jianying", "capcut", "ffmpeg"], default="plan",
                         help="输出模式：plan(仅出防重排期表) / jianying / capcut / ffmpeg")
     parser.add_argument("--draft-dir", help="剪映或 CapCut 本地草稿文件夹路径（使用 jianying/capcut 模式时必填）")
+    parser.add_argument("--vo-script", default="", help="可选：英文口播稿，FFmpeg 模式自动生成美式 TTS 配音并烧录同步字幕")
+    parser.add_argument("--tts-voice", default="en-US-AriaNeural", help="英文配音音色（默认 en-US-AriaNeural，可选 female_energetic/female_warm/male_punchy/male_calm/elevenlabs）")
+    parser.add_argument("--no-subtitles", action="store_true", help="关闭 FFmpeg 模式自动烧录 TikTok 风格字幕")
+    parser.add_argument("--demo-if-empty", action="store_true", help="若素材目录为空则自动生成占位测试素材")
     parser.add_argument("--seed", type=int, help="可选随机种子，方便复现")
     args = parser.parse_args()
 
@@ -369,7 +451,7 @@ def main():
     if args.engine in {"jianying", "capcut"} and not args.draft_dir:
         parser.error(f"使用 --engine {args.engine} 时必须传入 --draft-dir 指定本地草稿目录！")
 
-    combos = build_unique_combos(args.product, args.count, args.seed)
+    combos = build_unique_combos(args.product, args.count, args.seed, demo_if_empty=args.demo_if_empty)
 
     # 保存本次批次排期表（无论哪种引擎都留存一份，方便运营追踪每个账号发了哪条）
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -398,7 +480,12 @@ def main():
     if args.engine in {"jianying", "capcut"}:
         export_jianying_or_capcut(combos, args.engine, args.draft_dir)
     elif args.engine == "ffmpeg":
-        export_ffmpeg(combos)
+        export_ffmpeg(
+            combos,
+            vo_script=args.vo_script,
+            tts_voice=args.tts_voice,
+            burn_subtitles=not args.no_subtitles,
+        )
 
     # 写入本次排期表 & 永久防重库
     with plan_csv.open("w", encoding="utf-8-sig", newline="") as f:

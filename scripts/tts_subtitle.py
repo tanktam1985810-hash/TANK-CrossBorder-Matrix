@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""
+TASTAKE 自动英文配音 (TTS) + TikTok 安全区动态英文字幕 (.ass) 生成器
+支持两种配音引擎：
+  1. edge-tts（默认免费，微软高质量美式神经语音，自带精准逐句时间戳）
+  2. ElevenLabs API（在 .env 配置 ELEVENLABS_API_KEY 后可启用顶级真人感美音）
+
+同时生成适配 1080x1920 竖屏 TikTok 安全区的 .ass 字幕文件：
+  - HookBanner：前 3.2 秒顶部偏上醒目黄字黑描边大字报（避开顶部搜索栏）
+  - TikTokSub ：中下方安全区粗体白字黑描边滚动字幕（避开底部小黄车与右侧点赞栏）
+"""
+
+import asyncio
+import os
+import re
+from pathlib import Path
+
+import httpx
+
+US_VOICES = {
+    "female_energetic": "en-US-AriaNeural",     # 活力美式女声（适合睡眠软糖/闺蜜种草）
+    "female_warm": "en-US-JennyNeural",         # 温和美式女声（适合磷虾油/日常分享）
+    "male_punchy": "en-US-GuyNeural",           # 爽朗美式男声（适合 Focus Pouch/吐槽对比）
+    "male_calm": "en-US-AndrewNeural",          # 沉稳科普男声（适合成分拆解/养生）
+}
+
+
+def _fmt_ass_time(seconds: float) -> str:
+    seconds = max(0.0, seconds)
+    hrs = int(seconds // 3600)
+    mins = int((seconds % 3600) // 60)
+    secs = seconds % 60
+    return f"{hrs}:{mins:02d}:{secs:05.2f}"
+
+
+def _escape_ass_text(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}").replace("\n", "\\N")
+
+
+def _wrap_tiktok_lines(text: str, max_chars: int = 24) -> str:
+    """将长句自动折成适合 TikTok 竖屏阅读的短行（每行最多约 4-5 个英文词）"""
+    words = text.strip().split()
+    if not words:
+        return ""
+    lines = []
+    cur = []
+    cur_len = 0
+    for w in words:
+        add_len = len(w) + (1 if cur else 0)
+        if cur and cur_len + add_len > max_chars:
+            lines.append(" ".join(cur))
+            cur = [w]
+            cur_len = len(w)
+        else:
+            cur.append(w)
+            cur_len += add_len
+    if cur:
+        lines.append(" ".join(cur))
+    return "\\N".join(lines[:3])
+
+
+def _split_script_into_chunks(script: str, words_per_chunk: int = 6) -> list[str]:
+    """按标点和词数把英文口播拆成节奏感强的 TikTok 短字幕块"""
+    clean = re.sub(r"\s+", " ", script.strip())
+    if not clean:
+        return []
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", clean) if s.strip()]
+    chunks: list[str] = []
+    for sent in sentences:
+        words = sent.split()
+        if len(words) <= words_per_chunk + 2:
+            chunks.append(sent)
+        else:
+            for i in range(0, len(words), words_per_chunk):
+                chunks.append(" ".join(words[i:i + words_per_chunk]))
+    return chunks
+
+
+def build_tiktok_ass(
+    out_ass: Path,
+    hook_text: str,
+    subtitle_cues: list[tuple[float, float, str]],
+    hook_duration: float = 3.2,
+) -> Path:
+    """生成 1080x1920 TikTok 安全区 ASS 字幕文件"""
+    header = """[Script Info]
+Title: TASTAKE TikTok Subtitles
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: HookBanner,Arial,62,&H0000E5FF,&H000000FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,5,2,8,90,90,260,1
+Style: TikTokSub,Arial,54,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,90,150,520,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    events = []
+    if hook_text.strip():
+        wrapped_hook = _wrap_tiktok_lines(_escape_ass_text(hook_text.strip()), max_chars=22)
+        events.append(
+            f"Dialogue: 1,{_fmt_ass_time(0.0)},{_fmt_ass_time(hook_duration)},HookBanner,,0,0,0,,{wrapped_hook}"
+        )
+
+    for start_s, end_s, cue_text in subtitle_cues:
+        if not cue_text.strip():
+            continue
+        wrapped = _wrap_tiktok_lines(_escape_ass_text(cue_text.strip()), max_chars=22)
+        events.append(
+            f"Dialogue: 0,{_fmt_ass_time(start_s)},{_fmt_ass_time(end_s)},TikTokSub,,0,0,0,,{wrapped}"
+        )
+
+    out_ass.parent.mkdir(parents=True, exist_ok=True)
+    out_ass.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+    return out_ass
+
+
+async def _run_edge_tts(text: str, voice: str, out_mp3: Path) -> list[tuple[float, float, str]]:
+    import edge_tts
+
+    resolved_voice = US_VOICES.get(voice, voice or "en-US-AriaNeural")
+    communicate = edge_tts.Communicate(text, voice=resolved_voice, rate="+4%")
+    word_timings: list[tuple[float, float, str]] = []
+
+    out_mp3.parent.mkdir(parents=True, exist_ok=True)
+    with out_mp3.open("wb") as f:
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                f.write(chunk["data"])
+            elif chunk["type"] in ("WordBoundary", "SentenceBoundary"):
+                start_s = chunk["offset"] / 10_000_000.0
+                dur_s = chunk["duration"] / 10_000_000.0
+                word_timings.append((start_s, start_s + max(dur_s, 0.2), chunk["text"]))
+
+    if not word_timings:
+        # 兜底均匀切分字幕时间戳
+        chunks = _split_script_into_chunks(text)
+        est_total = max(4.0, len(text.split()) / 2.6)
+        step = est_total / max(1, len(chunks))
+        return [(i * step, (i + 1) * step, c) for i, c in enumerate(chunks)]
+
+    # 将逐词时间戳合并为每 5-6 词一组的 TikTok 爆款短句字幕
+    merged: list[tuple[float, float, str]] = []
+    buf_words: list[str] = []
+    buf_start = 0.0
+    buf_end = 0.0
+    for st, ed, tok in word_timings:
+        if not buf_words:
+            buf_start = st
+        buf_words.append(tok)
+        buf_end = ed
+        if len(buf_words) >= 5 or tok.endswith((".", "!", "?", ",")):
+            merged.append((buf_start, buf_end, " ".join(buf_words)))
+            buf_words = []
+    if buf_words:
+        merged.append((buf_start, buf_end, " ".join(buf_words)))
+    return merged
+
+
+def _run_elevenlabs_tts(text: str, out_mp3: Path, api_key: str, voice_id: str) -> list[tuple[float, float, str]]:
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
+    headers = {"xi-api-key": api_key, "Content-Type": "application/json", "Accept": "audio/mpeg"}
+    payload = {
+        "text": text,
+        "model_id": os.getenv("ELEVENLABS_MODEL_ID", "eleven_turbo_v2_5"),
+        "voice_settings": {"stability": 0.45, "similarity_boost": 0.78},
+    }
+    out_mp3.parent.mkdir(parents=True, exist_ok=True)
+    with httpx.Client(timeout=60.0) as client:
+        resp = client.post(url, json=payload, headers=headers)
+        resp.raise_for_status()
+        out_mp3.write_bytes(resp.content)
+
+    chunks = _split_script_into_chunks(text)
+    est_total = max(4.0, len(text.split()) / 2.6)
+    step = est_total / max(1, len(chunks))
+    return [(i * step, (i + 1) * step, c) for i, c in enumerate(chunks)]
+
+
+def generate_vo_and_subtitles(
+    vo_script: str,
+    hook_text: str,
+    out_dir: Path,
+    stem: str,
+    voice: str = "en-US-AriaNeural",
+) -> tuple[Path | None, Path]:
+    """
+    一步生成英文配音 MP3 + TikTok 风格 ASS 字幕文件。
+    - 若 vo_script 为空，则只生成含前 3.2s HookBanner 的 ASS 字幕，音频返回 None。
+    - 优先检查 ElevenLabs Key（若显式配置），否则默认使用免费 edge-tts。
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_ass = out_dir / f"{stem}.ass"
+
+    if not vo_script.strip():
+        build_tiktok_ass(out_ass, hook_text=hook_text, subtitle_cues=[])
+        return None, out_ass
+
+    out_mp3 = out_dir / f"{stem}_vo.mp3"
+    el_key = os.getenv("ELEVENLABS_API_KEY", "").strip()
+    el_voice = os.getenv("ELEVENLABS_VOICE_ID", "21m00Tcm4TlvDq8ikWAM").strip()
+
+    if el_key and voice == "elevenlabs":
+        cues = _run_elevenlabs_tts(vo_script, out_mp3, el_key, el_voice)
+    else:
+        cues = asyncio.run(_run_edge_tts(vo_script, voice, out_mp3))
+
+    build_tiktok_ass(out_ass, hook_text=hook_text, subtitle_cues=cues)
+    return out_mp3, out_ass

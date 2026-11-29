@@ -10,3 +10,7 @@ uvicorn
 httpx
 python-dotenv
 pydantic
+
+# 自动英文配音 (免费高质量美音 TTS) & Excel 数据表工具
+edge-tts
+openpyxl

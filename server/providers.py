@@ -16,6 +16,73 @@ from typing import Any
 import httpx
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+QUOTA_FILE = ROOT_DIR / "logs" / "daily_quota.json"
+
+
+class DailyQuotaExceededError(RuntimeError):
+    """触发每日费用熔断锁时抛出"""
+
+
+def _today_key() -> str:
+    return datetime.now().strftime("%Y-%m-%d")
+
+
+def _load_quota_data() -> dict[str, dict[str, int]]:
+    if not QUOTA_FILE.exists():
+        return {}
+    try:
+        return json.loads(QUOTA_FILE.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {}
+
+
+def _save_quota_data(data: dict[str, dict[str, int]]):
+    QUOTA_FILE.parent.mkdir(parents=True, exist_ok=True)
+    QUOTA_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def get_quota_status() -> dict[str, int]:
+    """返回今日 AI 钩子与批量成片的用量与熔断上限"""
+    data = _load_quota_data()
+    today = data.get(_today_key(), {})
+    ai_limit = int(os.getenv("MAX_DAILY_AI_HOOKS", "15"))
+    batch_limit = int(os.getenv("MAX_DAILY_BATCH_VIDEOS", "50"))
+    return {
+        "daily_ai_hooks_used": int(today.get("ai_hooks", 0)),
+        "daily_ai_hooks_limit": ai_limit,
+        "daily_batch_videos_used": int(today.get("batch_videos", 0)),
+        "daily_batch_videos_limit": batch_limit,
+    }
+
+
+def consume_daily_quota(kind: str, amount: int = 1, is_mock: bool = False) -> dict[str, int]:
+    """
+    每日费用熔断锁检查与扣减：
+    - 默认仅对真实付费调用计入熔断（或开启 COUNT_MOCK_IN_QUOTA=true 演练熔断）
+    - 超限时抛出 DailyQuotaExceededError，阻止发起付费请求
+    """
+    count_mock = os.getenv("COUNT_MOCK_IN_QUOTA", "false").lower() == "true"
+    status = get_quota_status()
+    if is_mock and not count_mock:
+        return status
+
+    limit_key = "daily_ai_hooks_limit" if kind == "ai_hooks" else "daily_batch_videos_limit"
+    used_key = "daily_ai_hooks_used" if kind == "ai_hooks" else "daily_batch_videos_used"
+    limit = status[limit_key]
+    used = status[used_key]
+
+    if used + amount > limit:
+        raise DailyQuotaExceededError(
+            f"已触发每日费用熔断锁：今日 {kind} 已用 {used}/{limit}，本次请求 {amount} 将超限！"
+            f"如需临时扩容，请修改服务器 .env 中的 MAX_DAILY_AI_HOOKS / MAX_DAILY_BATCH_VIDEOS 并重启服务。"
+        )
+
+    data = _load_quota_data()
+    day = _today_key()
+    day_rec = data.setdefault(day, {"ai_hooks": 0, "batch_videos": 0})
+    day_rec[kind] = int(day_rec.get(kind, 0)) + amount
+    _save_quota_data(data)
+    return get_quota_status()
 
 
 def _generate_mock_hook_mp4(product: str, provider: str, duration_sec: int, prompt: str) -> Path:
@@ -70,6 +137,7 @@ def generate_ai_hook(
         api_key = os.getenv("MAGI2_API_KEY", "").strip()
         model = os.getenv("MAGI2_MODEL", "magi-2").strip()
         if base_url and api_key:
+            consume_daily_quota("ai_hooks", amount=1, is_mock=False)
             payload = {
                 "model": model,
                 "prompt": prompt,
@@ -88,7 +156,7 @@ def generate_ai_hook(
                 "provider": "magi2",
                 "status": "submitted",
                 "raw_response": data,
-                "message": "已成功提交至 MAGI-2 真实 API 生成任务。",
+                "message": "已成功提交至 MAGI-2 真实 API 生成任务（已计入今日费用熔断额度）。",
             }
 
     elif provider == "seedance":
@@ -96,6 +164,7 @@ def generate_ai_hook(
         api_key = os.getenv("SEEDANCE_API_KEY", "").strip()
         model = os.getenv("SEEDANCE_MODEL", "seedance-2.5").strip()
         if base_url and api_key:
+            consume_daily_quota("ai_hooks", amount=1, is_mock=False)
             payload = {
                 "model": model,
                 "prompt": prompt,
@@ -113,10 +182,11 @@ def generate_ai_hook(
                 "provider": "seedance",
                 "status": "submitted",
                 "raw_response": data,
-                "message": "已成功提交至 Seedance 2.5 真实 API 生成任务。",
+                "message": "已成功提交至 Seedance 2.5 真实 API 生成任务（已计入今日费用熔断额度）。",
             }
 
-    # 未填真实 API Key 或显式选 mock -> 自动走本地 Mock 占位生成，保证工作流全链路立即可测
+    # 未填真实 API Key 或显式选 mock -> 检查可选 mock 熔断并走本地占位生成
+    consume_daily_quota("ai_hooks", amount=1, is_mock=True)
     clip_path = _generate_mock_hook_mp4(product, provider, duration_sec, prompt)
     return {
         "mode": "mock",

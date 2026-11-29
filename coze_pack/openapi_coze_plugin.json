@@ -8,7 +8,7 @@
   "paths": {
     "/health": {
       "get": {
-        "summary": "健康检查与外部接口状态",
+        "summary": "健康检查与费用熔断状态",
         "operationId": "healthCheck",
         "responses": {
           "200": {
@@ -54,7 +54,7 @@
     },
     "/api/v1/fission/plan": {
       "post": {
-        "summary": "生成 3×3×3 爆款裂变脚本与 AI 钩子提示词方案",
+        "summary": "生成 3×3×3 爆款裂变脚本与 AI 钩子提示词方案（自动优先融合历史爆款冠军）",
         "operationId": "generateFissionPlan",
         "requestBody": {
           "required": true,
@@ -82,7 +82,7 @@
     },
     "/api/v1/hooks/generate": {
       "post": {
-        "summary": "调用 MAGI-2 / Seedance 2.5（或 Mock）生成前 4 秒 AI 钩子并自动入库",
+        "summary": "调用 MAGI-2 / Seedance 2.5（或 Mock）生成前 4 秒 AI 钩子并自动入库（含每日费用熔断锁）",
         "operationId": "generateAiHook",
         "requestBody": {
           "required": true,
@@ -110,7 +110,7 @@
     },
     "/api/v1/videos/batch-produce": {
       "post": {
-        "summary": "4 段式防重模块化批量混剪（输出剪映草稿 / FFmpeg 竖屏成片 / 排期表）",
+        "summary": "4 段式防重模块化批量混剪（支持自动英文 TTS 配音 + TikTok 安全区字幕烧录）",
         "operationId": "batchProduceVideos",
         "requestBody": {
           "required": true,
@@ -163,6 +163,74 @@
           }
         }
       }
+    },
+    "/api/v1/analytics/report": {
+      "post": {
+        "summary": "回传视频 24 小时投放数据并自动沉淀爆款冠军库（爆款数据回流闭环）",
+        "operationId": "reportVideoPerformance",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PerformanceReportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerformanceReportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/winners": {
+      "get": {
+        "summary": "查询历史爆款冠军库（供智能体优先裂变高出单模板）",
+        "operationId": "getWinningTemplates",
+        "parameters": [
+          {
+            "name": "product",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "all",
+              "title": "Product"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 10,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WinnersListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -185,7 +253,7 @@
             "minimum": 1.0,
             "title": "Count",
             "description": "本次批量生成不重复视频/草稿条数",
-            "default": 3
+            "default": 1
           },
           "engine": {
             "type": "string",
@@ -195,8 +263,32 @@
               "plan"
             ],
             "title": "Engine",
-            "description": "输出引擎：jianying(生成本地剪映草稿) / ffmpeg(直接渲染竖屏MP4) / plan(只生成去重排期表)",
+            "description": "输出引擎：ffmpeg(直接渲染带字幕/配音竖屏MP4，云端推荐) / jianying(本地剪映草稿) / plan(去重排期表)",
             "default": "ffmpeg"
+          },
+          "vo_script": {
+            "type": "string",
+            "title": "Vo Script",
+            "description": "可选：英文口播稿（FFmpeg 模式将自动合成美式 TTS 配音并烧录同步 TikTok 风格字幕，系统会先过合规检查）",
+            "default": ""
+          },
+          "tts_voice": {
+            "type": "string",
+            "title": "Tts Voice",
+            "description": "英文配音音色：en-US-AriaNeural / en-US-JennyNeural / en-US-GuyNeural / en-US-AndrewNeural / elevenlabs",
+            "default": "en-US-AriaNeural"
+          },
+          "burn_subtitles": {
+            "type": "boolean",
+            "title": "Burn Subtitles",
+            "description": "是否自动在 TikTok 安全区烧录前3秒大字报与滚动英文字幕",
+            "default": true
+          },
+          "demo_if_empty": {
+            "type": "boolean",
+            "title": "Demo If Empty",
+            "description": "当服务器暂未上传实拍素材时，是否自动使用占位演示素材跑通渲染",
+            "default": true
           }
         },
         "type": "object",
@@ -573,6 +665,26 @@
             "type": "string",
             "title": "Publish Api Mode",
             "description": "发布软件 API 当前模式：live 或 mock"
+          },
+          "daily_ai_hooks_used": {
+            "type": "integer",
+            "title": "Daily Ai Hooks Used",
+            "description": "今日已用 AI 钩子熔断额度"
+          },
+          "daily_ai_hooks_limit": {
+            "type": "integer",
+            "title": "Daily Ai Hooks Limit",
+            "description": "今日 AI 钩子熔断上限"
+          },
+          "daily_batch_videos_used": {
+            "type": "integer",
+            "title": "Daily Batch Videos Used",
+            "description": "今日已用批量出片额度"
+          },
+          "daily_batch_videos_limit": {
+            "type": "integer",
+            "title": "Daily Batch Videos Limit",
+            "description": "今日批量出片熔断上限"
           }
         },
         "type": "object",
@@ -582,9 +694,137 @@
           "time",
           "magi2_mode",
           "seedance_mode",
-          "publish_api_mode"
+          "publish_api_mode",
+          "daily_ai_hooks_used",
+          "daily_ai_hooks_limit",
+          "daily_batch_videos_used",
+          "daily_batch_videos_limit"
         ],
         "title": "HealthResponse"
+      },
+      "PerformanceReportRequest": {
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "title": "Video Id",
+            "description": "视频编号（如 TASTAKE_sleep_gummies_20261129_01）"
+          },
+          "product": {
+            "type": "string",
+            "enum": [
+              "krill_oil",
+              "focus_pouch",
+              "sleep_gummies"
+            ],
+            "title": "Product",
+            "description": "产品代码：krill_oil / focus_pouch / sleep_gummies"
+          },
+          "account_name": {
+            "type": "string",
+            "title": "Account Name",
+            "description": "发布该视频的矩阵账号名",
+            "default": "matrix_01"
+          },
+          "hook_text": {
+            "type": "string",
+            "title": "Hook Text",
+            "description": "该视频前3秒大字报或核心钩子文案"
+          },
+          "vo_script": {
+            "type": "string",
+            "title": "Vo Script",
+            "description": "完整英文口播稿（爆款时自动沉淀进冠军库）",
+            "default": ""
+          },
+          "views_24h": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Views 24H",
+            "description": "发布 24 小时播放量",
+            "default": 0
+          },
+          "retention_3s": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Retention 3S",
+            "description": "3秒完播率百分比（例如 38.5 表示 38.5%）",
+            "default": 0.0
+          },
+          "ctr": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Ctr",
+            "description": "商品点击率百分比（例如 4.2）",
+            "default": 0.0
+          },
+          "orders": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Orders",
+            "description": "出单数",
+            "default": 0
+          },
+          "gpm": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Gpm",
+            "description": "千次曝光成交额 GPM（美元）",
+            "default": 0.0
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes",
+            "description": "运营复盘备注（例如：哪个画面/评论区反响最好）",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_id",
+          "product",
+          "hook_text"
+        ],
+        "title": "PerformanceReportRequest"
+      },
+      "PerformanceReportResponse": {
+        "properties": {
+          "recorded": {
+            "type": "boolean",
+            "title": "Recorded",
+            "description": "是否成功录入复盘日志"
+          },
+          "promoted_to_winner": {
+            "type": "boolean",
+            "title": "Promoted To Winner",
+            "description": "是否达到爆款门槛（出单>=3 或 24h播放>=3000）并自动沉淀进冠军库"
+          },
+          "tier": {
+            "type": "string",
+            "title": "Tier",
+            "description": "自动评级：S_爆款冠军 / A_潜力可放大 / B_常规测试 / C_建议淘汰"
+          },
+          "winner_count": {
+            "type": "integer",
+            "title": "Winner Count",
+            "description": "当前历史爆款冠军库总条数"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "复盘结论与下一步裂变建议"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recorded",
+          "promoted_to_winner",
+          "tier",
+          "winner_count",
+          "message"
+        ],
+        "title": "PerformanceReportResponse"
       },
       "ProducedItem": {
         "properties": {
@@ -730,13 +970,103 @@
           "message"
         ],
         "title": "PublishQueueResponse"
+      },
+      "WinnerItem": {
+        "properties": {
+          "video_id": {
+            "type": "string",
+            "title": "Video Id",
+            "description": "爆款视频编号"
+          },
+          "product": {
+            "type": "string",
+            "title": "Product",
+            "description": "产品代码"
+          },
+          "hook_text": {
+            "type": "string",
+            "title": "Hook Text",
+            "description": "爆款前3秒大字报/钩子"
+          },
+          "vo_script": {
+            "type": "string",
+            "title": "Vo Script",
+            "description": "爆款完整口播稿",
+            "default": ""
+          },
+          "views_24h": {
+            "type": "integer",
+            "title": "Views 24H",
+            "description": "24小时播放量"
+          },
+          "retention_3s": {
+            "type": "number",
+            "title": "Retention 3S",
+            "description": "3秒完播率%"
+          },
+          "orders": {
+            "type": "integer",
+            "title": "Orders",
+            "description": "出单数"
+          },
+          "gpm": {
+            "type": "number",
+            "title": "Gpm",
+            "description": "GPM美元"
+          },
+          "recorded_at": {
+            "type": "string",
+            "title": "Recorded At",
+            "description": "录入时间"
+          }
+        },
+        "type": "object",
+        "required": [
+          "video_id",
+          "product",
+          "hook_text",
+          "views_24h",
+          "retention_3s",
+          "orders",
+          "gpm",
+          "recorded_at"
+        ],
+        "title": "WinnerItem"
+      },
+      "WinnersListResponse": {
+        "properties": {
+          "product_filter": {
+            "type": "string",
+            "title": "Product Filter",
+            "description": "筛选的产品（all 表示全部）"
+          },
+          "total_winners": {
+            "type": "integer",
+            "title": "Total Winners",
+            "description": "命中的爆款冠军条数"
+          },
+          "winners": {
+            "items": {
+              "$ref": "#/components/schemas/WinnerItem"
+            },
+            "type": "array",
+            "title": "Winners",
+            "description": "按出单数和播放量降序排列的爆款列表"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_filter",
+          "total_winners"
+        ],
+        "title": "WinnersListResponse"
       }
     }
   },
   "servers": [
     {
       "url": "https://你的HTTPS域名",
-      "description": "替换为你的 HTTPS 域名"
+      "description": "替换为你的专属 HTTPS 域名"
     }
   ]
 }

@@ -17,6 +17,7 @@ output/rendered_mp4/
 output/*.csv
 output/*.json
 logs/*.csv
+logs/*.json
 logs/*.log
 tools/
 

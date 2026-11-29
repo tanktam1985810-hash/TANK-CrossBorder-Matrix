@@ -15,14 +15,14 @@ echo "  项目目录: ${APP_DIR}"
 echo "========================================================"
 
 sudo apt-get update -y
-sudo apt-get install -y python3 python3-venv python3-pip ffmpeg git curl
+sudo apt-get install -y python3 python3-venv python3-pip ffmpeg git curl fonts-dejavu-core fonts-liberation
 
 cd "${APP_DIR}"
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
-# 云端 Linux 服务端只装 FastAPI 所需依赖（无需 Windows 剪映 uiautomation）
-pip install fastapi uvicorn httpx python-dotenv pydantic
+# 云端 Linux 服务端安装 FastAPI + 自动英文配音 edge-tts + 表格支持
+pip install fastapi uvicorn httpx python-dotenv pydantic edge-tts openpyxl pillow
 
 # 初始化目录与环境变量模板
 python3 scripts/batch_mix.py --init

@@ -7,6 +7,8 @@ TASTAKE 智能体后端 API 服务（FastAPI）
   3. 与本地 scripts/compliance_checker.py 和 scripts/batch_mix.py 完全共用一套逻辑
 """
 
+import csv
+import json
 import os
 import sys
 from datetime import datetime
@@ -92,11 +94,35 @@ class GenerateHookRequest(BaseModel):
 
 class BatchProduceRequest(BaseModel):
     product: ProductType = Field(..., description="产品代码：krill_oil / focus_pouch / sleep_gummies")
-    count: int = Field(default=3, ge=1, le=30, description="本次批量生成不重复视频/草稿条数")
+    count: int = Field(default=1, ge=1, le=30, description="本次批量生成不重复视频/草稿条数")
     engine: Literal["jianying", "ffmpeg", "plan"] = Field(
         default="ffmpeg",
-        description="输出引擎：jianying(生成本地剪映草稿) / ffmpeg(直接渲染竖屏MP4) / plan(只生成去重排期表)",
+        description="输出引擎：ffmpeg(直接渲染带字幕/配音竖屏MP4，云端推荐) / jianying(本地剪映草稿) / plan(去重排期表)",
     )
+    vo_script: str = Field(
+        default="",
+        description="可选：英文口播稿（FFmpeg 模式将自动合成美式 TTS 配音并烧录同步 TikTok 风格字幕，系统会先过合规检查）",
+    )
+    tts_voice: str = Field(
+        default="en-US-AriaNeural",
+        description="英文配音音色：en-US-AriaNeural / en-US-JennyNeural / en-US-GuyNeural / en-US-AndrewNeural / elevenlabs",
+    )
+    burn_subtitles: bool = Field(default=True, description="是否自动在 TikTok 安全区烧录前3秒大字报与滚动英文字幕")
+    demo_if_empty: bool = Field(default=True, description="当服务器暂未上传实拍素材时，是否自动使用占位演示素材跑通渲染")
+
+
+class PerformanceReportRequest(BaseModel):
+    video_id: str = Field(..., description="视频编号（如 TASTAKE_sleep_gummies_20261129_01）")
+    product: ProductType = Field(..., description="产品代码：krill_oil / focus_pouch / sleep_gummies")
+    account_name: str = Field(default="matrix_01", description="发布该视频的矩阵账号名")
+    hook_text: str = Field(..., description="该视频前3秒大字报或核心钩子文案")
+    vo_script: str = Field(default="", description="完整英文口播稿（爆款时自动沉淀进冠军库）")
+    views_24h: int = Field(default=0, ge=0, description="发布 24 小时播放量")
+    retention_3s: float = Field(default=0.0, ge=0.0, le=100.0, description="3秒完播率百分比（例如 38.5 表示 38.5%）")
+    ctr: float = Field(default=0.0, ge=0.0, le=100.0, description="商品点击率百分比（例如 4.2）")
+    orders: int = Field(default=0, ge=0, description="出单数")
+    gpm: float = Field(default=0.0, ge=0.0, description="千次曝光成交额 GPM（美元）")
+    notes: str = Field(default="", description="运营复盘备注（例如：哪个画面/评论区反响最好）")
 
 
 class PublishQueueRequest(BaseModel):
@@ -118,6 +144,10 @@ class HealthResponse(BaseModel):
     magi2_mode: str = Field(..., description="MAGI-2 当前模式：live 或 mock")
     seedance_mode: str = Field(..., description="Seedance 2.5 当前模式：live 或 mock")
     publish_api_mode: str = Field(..., description="发布软件 API 当前模式：live 或 mock")
+    daily_ai_hooks_used: int = Field(..., description="今日已用 AI 钩子熔断额度")
+    daily_ai_hooks_limit: int = Field(..., description="今日 AI 钩子熔断上限")
+    daily_batch_videos_used: int = Field(..., description="今日已用批量出片额度")
+    daily_batch_videos_limit: int = Field(..., description="今日批量出片熔断上限")
 
 
 class ComplianceFinding(BaseModel):
@@ -184,6 +214,32 @@ class PublishQueueResponse(BaseModel):
     queue_file: str = Field(default="", description="本地队列文件路径")
     queue_size: int = Field(default=0, description="当前队列总条数")
     message: str = Field(..., description="执行说明")
+
+
+class PerformanceReportResponse(BaseModel):
+    recorded: bool = Field(..., description="是否成功录入复盘日志")
+    promoted_to_winner: bool = Field(..., description="是否达到爆款门槛（出单>=3 或 24h播放>=3000）并自动沉淀进冠军库")
+    tier: str = Field(..., description="自动评级：S_爆款冠军 / A_潜力可放大 / B_常规测试 / C_建议淘汰")
+    winner_count: int = Field(..., description="当前历史爆款冠军库总条数")
+    message: str = Field(..., description="复盘结论与下一步裂变建议")
+
+
+class WinnerItem(BaseModel):
+    video_id: str = Field(..., description="爆款视频编号")
+    product: str = Field(..., description="产品代码")
+    hook_text: str = Field(..., description="爆款前3秒大字报/钩子")
+    vo_script: str = Field(default="", description="爆款完整口播稿")
+    views_24h: int = Field(..., description="24小时播放量")
+    retention_3s: float = Field(..., description="3秒完播率%")
+    orders: int = Field(..., description="出单数")
+    gpm: float = Field(..., description="GPM美元")
+    recorded_at: str = Field(..., description="录入时间")
+
+
+class WinnersListResponse(BaseModel):
+    product_filter: str = Field(..., description="筛选的产品（all 表示全部）")
+    total_winners: int = Field(..., description="命中的爆款冠军条数")
+    winners: list[WinnerItem] = Field(default_factory=list, description="按出单数和播放量降序排列的爆款列表")
 
 
 # -------------------- 裂变模板预设 --------------------
@@ -261,10 +317,49 @@ FISSION_SEEDS: dict[str, list[dict[str, str]]] = {
 }
 
 
+# -------------------- 爆款数据回流闭环存储 --------------------
+
+PERF_CSV = ROOT_DIR / "logs" / "performance_log.csv"
+WINNERS_JSON = ROOT_DIR / "logs" / "winners.json"
+WINNERS_MD = ROOT_DIR / "templates" / "06_TASTAKE_历史爆款冠军库.md"
+
+
+def _load_winners() -> list[dict]:
+    if not WINNERS_JSON.exists():
+        return []
+    try:
+        return json.loads(WINNERS_JSON.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return []
+
+
+def _save_winners_and_markdown(winners: list[dict]):
+    WINNERS_JSON.parent.mkdir(parents=True, exist_ok=True)
+    winners_sorted = sorted(winners, key=lambda x: (x.get("orders", 0), x.get("views_24h", 0)), reverse=True)
+    WINNERS_JSON.write_text(json.dumps(winners_sorted, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    lines = [
+        "# TASTAKE 历史爆款冠军库（数据回流自动沉淀）",
+        "",
+        "> 本文件由 `POST /api/v1/analytics/report` 在出单 ≥ 3 单或 24h 播放 ≥ 3000 时自动沉淀生成，可直接同步回扣子知识库用于爆款裂变！",
+        "",
+        "| 产品 | 视频编号 | 出单数 | 24h播放 | 3s留存% | GPM($) | 爆款前3秒大字报 / Hook | 录入时间 |",
+        "| :--- | :--- | :---: | :---: | :---: | :---: | :--- | :--- |",
+    ]
+    for w in winners_sorted[:50]:
+        lines.append(
+            f"| `{w['product']}` | `{w['video_id']}` | **{w['orders']}** | {w['views_24h']} | "
+            f"{w['retention_3s']}% | ${w['gpm']} | {w['hook_text']} | {w['recorded_at']} |"
+        )
+    WINNERS_MD.parent.mkdir(parents=True, exist_ok=True)
+    WINNERS_MD.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 # -------------------- API 路由 --------------------
 
-@app.get("/health", summary="健康检查与外部接口状态", operation_id="healthCheck", response_model=HealthResponse)
+@app.get("/health", summary="健康检查与费用熔断状态", operation_id="healthCheck", response_model=HealthResponse)
 def health_check():
+    quota = providers.get_quota_status()
     return {
         "status": "ok",
         "service": "TASTAKE Agent Backend",
@@ -272,6 +367,7 @@ def health_check():
         "magi2_mode": "live" if (os.getenv("MAGI2_API_BASE_URL") and os.getenv("MAGI2_API_KEY")) else "mock",
         "seedance_mode": "live" if (os.getenv("SEEDANCE_API_BASE_URL") and os.getenv("SEEDANCE_API_KEY")) else "mock",
         "publish_api_mode": "live" if (os.getenv("PUBLISH_API_BASE_URL") and os.getenv("PUBLISH_API_KEY")) else "mock",
+        **quota,
     }
 
 
@@ -295,13 +391,24 @@ def api_check_compliance(req: ComplianceRequest):
 
 @app.post(
     "/api/v1/fission/plan",
-    summary="生成 3×3×3 爆款裂变脚本与 AI 钩子提示词方案",
+    summary="生成 3×3×3 爆款裂变脚本与 AI 钩子提示词方案（自动优先融合历史爆款冠军）",
     operation_id="generateFissionPlan",
     response_model=FissionPlanResponse,
     dependencies=[Depends(verify_token)],
 )
 def api_fission_plan(req: FissionPlanRequest):
-    seeds = FISSION_SEEDS[req.product]
+    # 自动回流：如果冠军库已有该产品的已验证出单爆款，优先放在裂变前列！
+    product_winners = [w for w in _load_winners() if w.get("product") == req.product]
+    seeds = list(FISSION_SEEDS[req.product])
+    for w in product_winners[:2]:
+        seeds.insert(0, {
+            "angle": f"🏆 历史爆款冠军二创（原视频 {w['video_id']}：出单 {w['orders']} 单 / 播放 {w['views_24h']}）",
+            "persona": "已验证出单冠军模板裂变",
+            "hook_text": w["hook_text"],
+            "ai_prompt": FISSION_SEEDS[req.product][0]["ai_prompt"],
+            "vo_outline": w.get("vo_script") or FISSION_SEEDS[req.product][0]["vo_outline"],
+        })
+
     variants = []
     for i in range(req.count):
         base = seeds[i % len(seeds)]
@@ -324,7 +431,7 @@ def api_fission_plan(req: FissionPlanRequest):
 
 @app.post(
     "/api/v1/hooks/generate",
-    summary="调用 MAGI-2 / Seedance 2.5（或 Mock）生成前 4 秒 AI 钩子并自动入库",
+    summary="调用 MAGI-2 / Seedance 2.5（或 Mock）生成前 4 秒 AI 钩子并自动入库（含每日费用熔断锁）",
     operation_id="generateAiHook",
     response_model=GenerateHookResponse,
     dependencies=[Depends(verify_token)],
@@ -358,29 +465,52 @@ def api_generate_hook(req: GenerateHookRequest):
             "clip_name": result.get("clip_name", ""),
             "message": result.get("message", "ok"),
         }
+    except providers.DailyQuotaExceededError as exc:
+        raise HTTPException(status_code=429, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 
 
 @app.post(
     "/api/v1/videos/batch-produce",
-    summary="4 段式防重模块化批量混剪（输出剪映草稿 / FFmpeg 竖屏成片 / 排期表）",
+    summary="4 段式防重模块化批量混剪（支持自动英文 TTS 配音 + TikTok 安全区字幕烧录）",
     operation_id="batchProduceVideos",
     response_model=BatchProduceResponse,
     dependencies=[Depends(verify_token)],
 )
 def api_batch_produce(req: BatchProduceRequest):
+    # 配音口播先过合规防火墙
+    if req.vo_script.strip():
+        findings = compliance_checker.check_text(req.vo_script)
+        fatal = [f for f in findings if "致命" in f["level"]]
+        if fatal:
+            raise HTTPException(
+                status_code=422,
+                detail={"message": "配音口播脚本命中美区合规红线，已拦截！", "findings": fatal},
+            )
+
     try:
-        combos = batch_mix.build_unique_combos(req.product, req.count)
+        providers.consume_daily_quota("batch_videos", amount=req.count, is_mock=False)
+        combos = batch_mix.build_unique_combos(req.product, req.count, demo_if_empty=req.demo_if_empty)
+    except providers.DailyQuotaExceededError as exc:
+        raise HTTPException(status_code=429, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
     draft_dir = os.getenv("JIANYING_DRAFT_DIR", "").strip() or DEFAULT_JIANYING_DIR
 
-    if req.engine == "jianying":
-        batch_mix.export_jianying_or_capcut(combos, "jianying", draft_dir)
-    elif req.engine == "ffmpeg":
-        batch_mix.export_ffmpeg(combos)
+    try:
+        if req.engine == "jianying":
+            batch_mix.export_jianying_or_capcut(combos, "jianying", draft_dir)
+        elif req.engine == "ffmpeg":
+            batch_mix.export_ffmpeg(
+                combos,
+                vo_script=req.vo_script,
+                tts_voice=req.tts_voice,
+                burn_subtitles=req.burn_subtitles,
+            )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
 
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     records = []
@@ -396,7 +526,7 @@ def api_batch_produce(req: BatchProduceRequest):
             "pain_clip": item["clips"][1].name,
             "product_clip": item["clips"][2].name,
             "cta_clip": item["clips"][3].name,
-            "vo_clip": item["vo"].name if item["vo"] else "",
+            "vo_clip": item["vo"].name if item["vo"] else ("auto_tts" if req.vo_script.strip() else ""),
             "bgm_clip": item["bgm"].name if item["bgm"] else "",
             "hook_text": item["hook_text"],
             "speed": item["speed"],
@@ -458,6 +588,104 @@ def api_publish_queue(req: PublishQueueRequest):
         }
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.post(
+    "/api/v1/analytics/report",
+    summary="回传视频 24 小时投放数据并自动沉淀爆款冠军库（爆款数据回流闭环）",
+    operation_id="reportVideoPerformance",
+    response_model=PerformanceReportResponse,
+    dependencies=[Depends(verify_token)],
+)
+def api_report_performance(req: PerformanceReportRequest):
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    # 自动分层评级
+    if req.orders >= 3 or (req.views_24h >= 5000 and req.retention_3s >= 35.0):
+        tier = "S_爆款冠军"
+        promoted = True
+        advice = "强烈建议 24 小时内围绕此 Hook 裂变 5~10 条变体铺满垂直组账号，并同步放进 Spark Ads / 达人脚本！"
+    elif req.orders >= 1 or req.views_24h >= 3000 or req.retention_3s >= 32.0:
+        tier = "A_潜力可放大"
+        promoted = req.views_24h >= 3000
+        advice = "开头留存或转化达标，建议保留前 3 秒 Hook，替换中后段实拍展示与更强 CTA 再测 3 条。"
+    elif req.views_24h >= 500:
+        tier = "B_常规测试"
+        promoted = False
+        advice = "流量正常但未爆发，检查前 3 秒大字报痛点是否够尖锐，或切换其他人群视角。"
+    else:
+        tier = "C_建议淘汰"
+        promoted = False
+        advice = "播放偏低，检查是否画面查重或账号未打稳垂直标签，建议淘汰该开头模板。"
+
+    # 写入 CSV 全量复盘日志
+    PERF_CSV.parent.mkdir(parents=True, exist_ok=True)
+    exists = PERF_CSV.exists()
+    fieldnames = [
+        "recorded_at", "video_id", "product", "account_name", "tier",
+        "views_24h", "retention_3s", "ctr", "orders", "gpm", "hook_text", "notes",
+    ]
+    with PERF_CSV.open("a", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        if not exists:
+            writer.writeheader()
+        writer.writerow({
+            "recorded_at": now_str,
+            "video_id": req.video_id,
+            "product": req.product,
+            "account_name": req.account_name,
+            "tier": tier,
+            "views_24h": req.views_24h,
+            "retention_3s": req.retention_3s,
+            "ctr": req.ctr,
+            "orders": req.orders,
+            "gpm": req.gpm,
+            "hook_text": req.hook_text,
+            "notes": req.notes,
+        })
+
+    winners = _load_winners()
+    if promoted:
+        # 去重更新
+        winners = [w for w in winners if w.get("video_id") != req.video_id]
+        winners.append({
+            "video_id": req.video_id,
+            "product": req.product,
+            "hook_text": req.hook_text,
+            "vo_script": req.vo_script,
+            "views_24h": req.views_24h,
+            "retention_3s": req.retention_3s,
+            "orders": req.orders,
+            "gpm": req.gpm,
+            "recorded_at": now_str,
+        })
+        _save_winners_and_markdown(winners)
+
+    return {
+        "recorded": True,
+        "promoted_to_winner": promoted,
+        "tier": tier,
+        "winner_count": len(winners),
+        "message": f"[{tier}] 数据已入库。{advice}",
+    }
+
+
+@app.get(
+    "/api/v1/analytics/winners",
+    summary="查询历史爆款冠军库（供智能体优先裂变高出单模板）",
+    operation_id="getWinningTemplates",
+    response_model=WinnersListResponse,
+    dependencies=[Depends(verify_token)],
+)
+def api_get_winners(product: str = "all", limit: int = 10):
+    winners = _load_winners()
+    if product and product != "all":
+        winners = [w for w in winners if w.get("product") == product]
+    winners = sorted(winners, key=lambda x: (x.get("orders", 0), x.get("views_24h", 0)), reverse=True)[:limit]
+    return {
+        "product_filter": product or "all",
+        "total_winners": len(winners),
+        "winners": winners,
+    }
 
 
 if __name__ == "__main__":
