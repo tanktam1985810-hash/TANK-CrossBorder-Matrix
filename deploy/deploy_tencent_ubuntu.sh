@@ -21,8 +21,8 @@ cd "${APP_DIR}"
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
-# 云端 Linux 服务端安装 FastAPI + 自动英文配音 edge-tts + 表格支持
-pip install fastapi uvicorn httpx python-dotenv pydantic edge-tts openpyxl pillow
+# 云端 Linux 服务端安装 FastAPI + 自动英文配音 edge-tts + 表格支持 + 公开元数据提取 yt-dlp
+pip install fastapi uvicorn httpx python-dotenv pydantic edge-tts openpyxl pillow yt-dlp
 
 # 初始化目录与环境变量模板
 python3 scripts/batch_mix.py --init

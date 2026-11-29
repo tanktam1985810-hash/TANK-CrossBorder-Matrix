@@ -33,6 +33,7 @@ load_dotenv(ROOT_DIR / ".env")
 import batch_mix  # noqa: E402
 import compliance_checker  # noqa: E402
 import providers  # noqa: E402
+import viral_radar  # noqa: E402
 
 DEFAULT_JIANYING_DIR = str(
     Path(os.environ.get("LOCALAPPDATA", "")) / "JianyingPro" / "User Data" / "Projects" / "com.lveditor.draft"
@@ -240,6 +241,55 @@ class WinnersListResponse(BaseModel):
     product_filter: str = Field(..., description="筛选的产品（all 表示全部）")
     total_winners: int = Field(..., description="命中的爆款冠军条数")
     winners: list[WinnerItem] = Field(default_factory=list, description="按出单数和播放量降序排列的爆款列表")
+
+
+class ViralSearchRequest(BaseModel):
+    product: ProductType = Field(..., description="产品代码：krill_oil / focus_pouch / sleep_gummies")
+    keyword: str = Field(default="", description="可选英文搜索词（留空则自动使用该产品美区高转化关键词）")
+    limit: int = Field(default=5, ge=1, le=20, description="返回爆款视频条数")
+
+
+class ViralVideoItem(BaseModel):
+    title: str = Field(..., description="视频标题或描述")
+    creator: str = Field(..., description="创作者账号")
+    source: str = Field(..., description="数据来源（tikhub_live / curated_us_gmv_benchmark / team_deconstructed_library）")
+    views: int = Field(..., description="播放量")
+    likes: int = Field(..., description="点赞量")
+    hook_type: str = Field(..., description="前3秒钩子类型")
+    hook_line: str = Field(..., description="核心爆款钩子英文台词")
+    structure: str = Field(..., description="4段黄金结构摘要")
+    url: str = Field(default="", description="原视频链接（如有）")
+
+
+class ViralSearchResponse(BaseModel):
+    mode: str = Field(..., description="检索模式：live_tikhub 或 curated_benchmark")
+    product: str = Field(..., description="产品代码")
+    keyword: str = Field(..., description="实际检索关键词")
+    total: int = Field(..., description="返回条数")
+    videos: list[ViralVideoItem] = Field(default_factory=list, description="美区爆款视频与结构列表")
+
+
+class ViralDeconstructRequest(BaseModel):
+    product: ProductType = Field(..., description="要复刻到的 TASTAKE 目标产品：krill_oil / focus_pouch / sleep_gummies")
+    tiktok_url: str = Field(default="", description="可选：美区 TikTok 爆款视频链接（服务器自动提取公开标题与数据）")
+    raw_transcript: str = Field(default="", description="可选：手动粘贴的竞品爆款英文口播稿或字幕")
+    notes: str = Field(default="", description="可选：你观察到的爆款画面亮点备注")
+
+
+class ViralDeconstructResponse(BaseModel):
+    product: str = Field(..., description="目标产品")
+    fetched_title: str = Field(..., description="提取到的原视频标题")
+    fetched_author: str = Field(..., description="原作者")
+    fetched_views: int = Field(..., description="原视频播放量")
+    hook_type: str = Field(..., description="识别出的爆款钩子公式类型")
+    removed_risky_words: list[str] = Field(default_factory=list, description="已自动识别并洗掉的竞品违规词")
+    safe_hook_text: str = Field(..., description="洗稿后的美区合规前3秒钩子大字报")
+    structure_summary: str = Field(..., description="4段黄金带货结构地图")
+    grid_4panel_plan: str = Field(..., description="TASTAKE 2.0 宫格分镜方案（2x2高清4宫格+后段实拍）")
+    magi2_seedance_prompt: str = Field(..., description="可直接用于 MAGI-2 / Seedance 2.5 的英文提示词")
+    recommended_cta: str = Field(..., description="推荐结尾促单 CTA")
+    saved_to_library: bool = Field(..., description="是否已自动归档进竞品拆解库")
+    library_total: int = Field(..., description="拆解库累计条数")
 
 
 # -------------------- 裂变模板预设 --------------------
@@ -686,6 +736,33 @@ def api_get_winners(product: str = "all", limit: int = 10):
         "total_winners": len(winners),
         "winners": winners,
     }
+
+
+@app.post(
+    "/api/v1/viral/search",
+    summary="美区 TikTok 爆款视频雷达（支持 TikHub 实时抓榜 + 内置高 GMV 保健品爆款结构库）",
+    operation_id="searchViralTikToks",
+    response_model=ViralSearchResponse,
+    dependencies=[Depends(verify_token)],
+)
+def api_search_viral(req: ViralSearchRequest):
+    return viral_radar.search_viral_tiktoks(product=req.product, keyword=req.keyword, limit=req.limit)
+
+
+@app.post(
+    "/api/v1/viral/deconstruct",
+    summary="输入 TikTok 爆款链接或口播文案，自动拆解 4 段结构 + 合规洗稿 + 生成 TASTAKE 2.0 宫格分镜与 MAGI-2 提示词",
+    operation_id="deconstructViralVideo",
+    response_model=ViralDeconstructResponse,
+    dependencies=[Depends(verify_token)],
+)
+def api_deconstruct_viral(req: ViralDeconstructRequest):
+    return viral_radar.deconstruct_viral_video(
+        product=req.product,
+        tiktok_url=req.tiktok_url,
+        raw_transcript=req.raw_transcript,
+        notes=req.notes,
+    )
 
 
 if __name__ == "__main__":

@@ -231,6 +231,62 @@
           }
         }
       }
+    },
+    "/api/v1/viral/search": {
+      "post": {
+        "summary": "美区 TikTok 爆款视频雷达（支持 TikHub 实时抓榜 + 内置高 GMV 保健品爆款结构库）",
+        "operationId": "searchViralTikToks",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViralSearchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViralSearchResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/viral/deconstruct": {
+      "post": {
+        "summary": "输入 TikTok 爆款链接或口播文案，自动拆解 4 段结构 + 合规洗稿 + 生成 TASTAKE 2.0 宫格分镜与 MAGI-2 提示词",
+        "operationId": "deconstructViralVideo",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViralDeconstructRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViralDeconstructResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -970,6 +1026,266 @@
           "message"
         ],
         "title": "PublishQueueResponse"
+      },
+      "ViralDeconstructRequest": {
+        "properties": {
+          "product": {
+            "type": "string",
+            "enum": [
+              "krill_oil",
+              "focus_pouch",
+              "sleep_gummies"
+            ],
+            "title": "Product",
+            "description": "要复刻到的 TASTAKE 目标产品：krill_oil / focus_pouch / sleep_gummies"
+          },
+          "tiktok_url": {
+            "type": "string",
+            "title": "Tiktok Url",
+            "description": "可选：美区 TikTok 爆款视频链接（服务器自动提取公开标题与数据）",
+            "default": ""
+          },
+          "raw_transcript": {
+            "type": "string",
+            "title": "Raw Transcript",
+            "description": "可选：手动粘贴的竞品爆款英文口播稿或字幕",
+            "default": ""
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes",
+            "description": "可选：你观察到的爆款画面亮点备注",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "product"
+        ],
+        "title": "ViralDeconstructRequest"
+      },
+      "ViralDeconstructResponse": {
+        "properties": {
+          "product": {
+            "type": "string",
+            "title": "Product",
+            "description": "目标产品"
+          },
+          "fetched_title": {
+            "type": "string",
+            "title": "Fetched Title",
+            "description": "提取到的原视频标题"
+          },
+          "fetched_author": {
+            "type": "string",
+            "title": "Fetched Author",
+            "description": "原作者"
+          },
+          "fetched_views": {
+            "type": "integer",
+            "title": "Fetched Views",
+            "description": "原视频播放量"
+          },
+          "hook_type": {
+            "type": "string",
+            "title": "Hook Type",
+            "description": "识别出的爆款钩子公式类型"
+          },
+          "removed_risky_words": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Removed Risky Words",
+            "description": "已自动识别并洗掉的竞品违规词"
+          },
+          "safe_hook_text": {
+            "type": "string",
+            "title": "Safe Hook Text",
+            "description": "洗稿后的美区合规前3秒钩子大字报"
+          },
+          "structure_summary": {
+            "type": "string",
+            "title": "Structure Summary",
+            "description": "4段黄金带货结构地图"
+          },
+          "grid_4panel_plan": {
+            "type": "string",
+            "title": "Grid 4Panel Plan",
+            "description": "TASTAKE 2.0 宫格分镜方案（2x2高清4宫格+后段实拍）"
+          },
+          "magi2_seedance_prompt": {
+            "type": "string",
+            "title": "Magi2 Seedance Prompt",
+            "description": "可直接用于 MAGI-2 / Seedance 2.5 的英文提示词"
+          },
+          "recommended_cta": {
+            "type": "string",
+            "title": "Recommended Cta",
+            "description": "推荐结尾促单 CTA"
+          },
+          "saved_to_library": {
+            "type": "boolean",
+            "title": "Saved To Library",
+            "description": "是否已自动归档进竞品拆解库"
+          },
+          "library_total": {
+            "type": "integer",
+            "title": "Library Total",
+            "description": "拆解库累计条数"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product",
+          "fetched_title",
+          "fetched_author",
+          "fetched_views",
+          "hook_type",
+          "safe_hook_text",
+          "structure_summary",
+          "grid_4panel_plan",
+          "magi2_seedance_prompt",
+          "recommended_cta",
+          "saved_to_library",
+          "library_total"
+        ],
+        "title": "ViralDeconstructResponse"
+      },
+      "ViralSearchRequest": {
+        "properties": {
+          "product": {
+            "type": "string",
+            "enum": [
+              "krill_oil",
+              "focus_pouch",
+              "sleep_gummies"
+            ],
+            "title": "Product",
+            "description": "产品代码：krill_oil / focus_pouch / sleep_gummies"
+          },
+          "keyword": {
+            "type": "string",
+            "title": "Keyword",
+            "description": "可选英文搜索词（留空则自动使用该产品美区高转化关键词）",
+            "default": ""
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "返回爆款视频条数",
+            "default": 5
+          }
+        },
+        "type": "object",
+        "required": [
+          "product"
+        ],
+        "title": "ViralSearchRequest"
+      },
+      "ViralSearchResponse": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "description": "检索模式：live_tikhub 或 curated_benchmark"
+          },
+          "product": {
+            "type": "string",
+            "title": "Product",
+            "description": "产品代码"
+          },
+          "keyword": {
+            "type": "string",
+            "title": "Keyword",
+            "description": "实际检索关键词"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "返回条数"
+          },
+          "videos": {
+            "items": {
+              "$ref": "#/components/schemas/ViralVideoItem"
+            },
+            "type": "array",
+            "title": "Videos",
+            "description": "美区爆款视频与结构列表"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "product",
+          "keyword",
+          "total"
+        ],
+        "title": "ViralSearchResponse"
+      },
+      "ViralVideoItem": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "视频标题或描述"
+          },
+          "creator": {
+            "type": "string",
+            "title": "Creator",
+            "description": "创作者账号"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "数据来源（tikhub_live / curated_us_gmv_benchmark / team_deconstructed_library）"
+          },
+          "views": {
+            "type": "integer",
+            "title": "Views",
+            "description": "播放量"
+          },
+          "likes": {
+            "type": "integer",
+            "title": "Likes",
+            "description": "点赞量"
+          },
+          "hook_type": {
+            "type": "string",
+            "title": "Hook Type",
+            "description": "前3秒钩子类型"
+          },
+          "hook_line": {
+            "type": "string",
+            "title": "Hook Line",
+            "description": "核心爆款钩子英文台词"
+          },
+          "structure": {
+            "type": "string",
+            "title": "Structure",
+            "description": "4段黄金结构摘要"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "原视频链接（如有）",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "creator",
+          "source",
+          "views",
+          "likes",
+          "hook_type",
+          "hook_line",
+          "structure"
+        ],
+        "title": "ViralVideoItem"
       },
       "WinnerItem": {
         "properties": {
