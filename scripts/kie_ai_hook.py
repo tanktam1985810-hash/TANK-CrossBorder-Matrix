@@ -96,9 +96,10 @@ def generate_kie_hook(
     ref_images: list[Path] | None = None,
     ref_urls: list[str] | None = None,
     model: str = "",
-    duration: int = 5,
+    duration: int = 4,
     aspect_ratio: str = "9:16",
     generate_audio: bool = True,
+    scene_tag: str = "",
     poll_interval: int = 8,
     timeout_sec: int = 420,
 ) -> dict:
@@ -224,7 +225,8 @@ def generate_kie_hook(
     hook_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     model_slug = chosen_model.replace("/", "_").replace("-", "")[:14]
-    out_mp4 = hook_dir / f"AIHOOK_kie_{model_slug}_{ts}.mp4"
+    prefix = f"{scene_tag.strip()}_" if scene_tag.strip() else ""
+    out_mp4 = hook_dir / f"{prefix}AIHOOK_kie_{model_slug}_{ts}.mp4"
 
     print(f"⬇️ 正在下载 AI 开头钩子视频：{video_url}")
     with httpx.Client(timeout=120.0, follow_redirects=True) as client:
@@ -249,7 +251,8 @@ def main():
     parser.add_argument("--prompt", required=True, help="英文视频提示词（必须合规）")
     parser.add_argument("--ref-image", action="append", default=[], help="本地产品参考图路径（可传多张）")
     parser.add_argument("--model", default="", help="Kie.ai 模型名，默认 magi-2/reference-to-video")
-    parser.add_argument("--duration", type=int, default=5, help="视频时长（秒，MAGI-2 支持 4-30，建议 5）")
+    parser.add_argument("--duration", type=int, default=4, help="视频时长（秒，默认 4 秒匹配 15 秒黄金成片）")
+    parser.add_argument("--scene", default="", help="场景标签前缀（如 S01_Kitchen / S02_Office / S03_Mall / S05_Bedside），自动写入文件名供混剪同场景衔接")
     parser.add_argument("--aspect-ratio", default="9:16", help="画面比例（默认 9:16 竖屏）")
     parser.add_argument("--no-audio", action="store_true", help="关闭原生音频生成")
     args = parser.parse_args()
@@ -262,6 +265,7 @@ def main():
         duration=args.duration,
         aspect_ratio=args.aspect_ratio,
         generate_audio=not args.no_audio,
+        scene_tag=args.scene,
     )
 
 

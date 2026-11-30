@@ -234,6 +234,33 @@ def _has_same_or_adjacent_take(clips: tuple[Path, ...] | list[Path]) -> bool:
     return False
 
 
+SCENE_TAG_RE = re.compile(r"\b(S\d{2}_[A-Za-z]+)", re.IGNORECASE)
+
+
+def _extract_scene_tag(filename: str) -> str:
+    """提取标准场景标签前缀（如 S01_Kitchen_xxx.mp4 -> s01_kitchen），用于 AI 开头与实拍同场景无缝衔接"""
+    m = SCENE_TAG_RE.search(filename)
+    return m.group(1).lower() if m else ""
+
+
+def _scene_match_tier(filename: str, target_scene: str) -> int:
+    """
+    场景衔接优先级（越小越优先）：
+      0 = 与 AI 开头同场景（如 S01_Kitchen 配 S01_Kitchen）
+      1 = 万能百搭微距特写（S06_Macro）或未标注场景的老素材
+      2 = 明显冲突的其他场景（如厨房 AI 避免跳切到 S05_Bedside 床头夜景）
+    """
+    if not target_scene:
+        return 0
+    tgt = target_scene.lower().strip()
+    tag = _extract_scene_tag(filename)
+    if tag == tgt:
+        return 0
+    if tag in ("", "s06_macro"):
+        return 1
+    return 2
+
+
 def build_unique_combos(
     product: str,
     count: int,
@@ -242,6 +269,7 @@ def build_unique_combos(
     max_overlap: int = 1,
     prefer_ai_hook: bool = True,
     recent_window: int = 6,
+    scene_tag: str = "",
 ) -> list[dict]:
     """
     强防同质化混剪组合引擎 v2.0：
@@ -293,26 +321,34 @@ def build_unique_combos(
     date_tag = datetime.now().strftime("%Y%m%d_%H%M%S")
 
     for idx in range(1, count + 1):
-        # 1. 决定 Hook 候选列表：有未使用 AI 钩子时优先 1 对 1 独占消耗
+        # 1. 决定 Hook 候选列表：有未使用 AI 钩子时优先 1 对 1 独占消耗（若指定 --scene 则优先同场景钩子）
         using_ai_hook = False
         if prefer_ai_hook and unused_ai_hooks:
-            hook_candidates = list(unused_ai_hooks[:12])
+            hook_candidates = sorted(
+                unused_ai_hooks,
+                key=lambda p: (_scene_match_tier(p.name, scene_tag), random.random()),
+            )[:12]
             using_ai_hook = True
         else:
             hook_candidates = sorted(
                 stage_files["01_Hook"],
                 key=lambda p: (
+                    _scene_match_tier(p.name, scene_tag),
                     1 if p.name in batch_hooks_used else 0,
                     clip_counts.get(p.name, 0) + batch_clip_counts.get(p.name, 0),
                     random.random(),
                 ),
             )[:16]
 
-        # 2. 其余 3 段按“从未用过 > 本批未用 > 历史最少使用”排序，取前 16 条高效搜索最优解
+        # 自动从首个候选 Hook 文件名识别场景标签（如 S01_Kitchen_AIHOOK_xxx.mp4），除非显式传了 --scene
+        effective_scene = scene_tag.strip() or (_extract_scene_tag(hook_candidates[0].name) if hook_candidates else "")
+
+        # 2. 其余 3 段按“同场景 > 万能微距 > 从未用过 > 历史最少使用”排序，解决 AI 与实拍割裂感
         def _rank_stage(stage_name: str) -> list[Path]:
             return sorted(
                 stage_files[stage_name],
                 key=lambda p: (
+                    _scene_match_tier(p.name, effective_scene),
                     batch_clip_counts.get(p.name, 0),
                     clip_counts.get(p.name, 0),
                     random.random(),
@@ -347,9 +383,11 @@ def build_unique_combos(
                             continue
 
                         adj_penalty = 1 if _has_same_or_adjacent_take(combo) else 0
+                        scene_penalty = sum(_scene_match_tier(x.name, effective_scene) for x in combo[1:])
                         score = (
                             batch_max_ov,
                             recent_max_ov,
+                            scene_penalty,
                             adj_penalty,
                             sum(batch_clip_counts.get(x.name, 0) for x in combo),
                             sum(clip_counts.get(x.name, 0) for x in combo),
@@ -358,14 +396,14 @@ def build_unique_combos(
                         if best_score is None or score < best_score:
                             best_score = score
                             best_choice = (sig, combo, batch_max_ov, recent_max_ov)
-                            # 命中“零重叠 + 无相邻连拍 + 全新未用镜头”直接锁定，无需继续遍历
-                            if score[:5] == (0, 0, 0, 0, 0):
+                            # 命中“零重叠 + 同场景无缝衔接 + 无相邻连拍 + 全新未用镜头”直接锁定
+                            if score[:6] == (0, 0, 0, 0, 0, 0):
                                 break
-                    if best_score is not None and best_score[:5] == (0, 0, 0, 0, 0):
+                    if best_score is not None and best_score[:6] == (0, 0, 0, 0, 0, 0):
                         break
-                if best_score is not None and best_score[:5] == (0, 0, 0, 0, 0):
+                if best_score is not None and best_score[:6] == (0, 0, 0, 0, 0, 0):
                     break
-            if best_score is not None and best_score[:5] == (0, 0, 0, 0, 0):
+            if best_score is not None and best_score[:6] == (0, 0, 0, 0, 0, 0):
                 break
 
         if best_choice is None:
@@ -398,6 +436,7 @@ def build_unique_combos(
             "speed": speed,
             "theme_idx": theme_idx,
             "is_ai_hook": using_ai_hook,
+            "scene_tag": effective_scene,
             "overlap_batch": b_ov,
             "overlap_recent": r_ov,
         })
@@ -590,7 +629,8 @@ def export_ffmpeg(
                         pool_extra = []
                         for st in ("03_Product", "02_Pain", "04_CTA", "01_Hook"):
                             pool_extra.extend(list_media(prod_dir / st, VIDEO_EXTS))
-                        random.shuffle(pool_extra)
+                        cur_scene = item.get("scene_tag", "")
+                        pool_extra.sort(key=lambda p: (_scene_match_tier(p.name, cur_scene), random.random()))
                         for extra_clip in pool_extra:
                             if len(render_clips) >= (desired_body_cnt + (1 if use_native_hook_audio else 0)):
                                 break
@@ -660,10 +700,12 @@ def export_ffmpeg(
             vo_idx = n
             cmd.extend(["-i", str(chosen_vo)])
             filter_parts.append(
-                f"[0:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:{hook_dur:.2f},asetpts=PTS-STARTPTS[ahook]"
+                f"[0:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:{hook_dur:.2f},"
+                f"asetpts=PTS-STARTPTS,loudnorm=I=-14:TP=-1.5:LRA=11[ahook]"
             )
             filter_parts.append(
-                f"[{vo_idx}:a]aresample=44100,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS[avo]"
+                f"[{vo_idx}:a]aresample=44100,aformat=channel_layouts=stereo,"
+                f"asetpts=PTS-STARTPTS,loudnorm=I=-14:TP=-1.5:LRA=11[avo]"
             )
             filter_parts.append("[ahook][avo]concat=n=2:v=0:a=1[aout]")
             audio_map = ["-map", "[aout]", "-c:a", "aac", "-shortest"]
@@ -714,6 +756,7 @@ def main():
     parser.add_argument("--no-subtitles", action="store_true", help="关闭 FFmpeg 模式自动烧录 TikTok 风格字幕")
     parser.add_argument("--keep-hook-audio", action="store_true", help="保留第 1 段 AI 钩子原生人声与环境音，从第 2 段实拍无缝切入英文 TTS 产品介绍")
     parser.add_argument("--hook-banner", default="", help="可选：自定义前 3~4 秒顶部英文大字报标题")
+    parser.add_argument("--scene", default="", help="可选：场景标签锁定（如 S01_Kitchen / S02_Office / S03_Mall / S05_Bedside），强制 AI 开头只衔接同场景与微距实拍")
     parser.add_argument("--max-overlap", type=int, default=1, help="强防同质化阈值：与同批次及最近6条视频最多允许重叠的片段数（默认 1，填 0 为绝对零重叠）")
     parser.add_argument("--strict-zero-overlap", action="store_true", help="开启最高级别防同质化（等价于 --max-overlap 0，每条视频 4 段镜头完全不同）")
     parser.add_argument("--no-ai-hook", action="store_true", help="不使用 01_AI_Hook 独占池，仅从 01_Hook 实拍库抽取开头")
@@ -739,6 +782,7 @@ def main():
         demo_if_empty=args.demo_if_empty,
         max_overlap=effective_max_overlap,
         prefer_ai_hook=not args.no_ai_hook,
+        scene_tag=args.scene,
     )
 
     # 保存本次批次排期表（无论哪种引擎都留存一份，方便运营追踪每个账号发了哪条）
