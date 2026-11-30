@@ -14,8 +14,14 @@ assets/**/*.mp3
 assets/**/*.wav
 assets/**/*.m4a
 output/rendered_mp4/
+output/carousels/
+output/_tts_sub_cache/
 output/*.csv
 output/*.json
+assets/carousel_buckets/**/*.png
+assets/carousel_buckets/**/*.jpg
+assets/carousel_buckets/**/*.jpeg
+assets/carousel_buckets/**/*.webp
 logs/*.csv
 logs/*.json
 logs/*.log

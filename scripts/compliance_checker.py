@@ -39,6 +39,13 @@ COMPLIANCE_RULES = [
     (r"\b(insomnia|sleep\s*disorder|sleep\s*apnea)\b", "🔴 致命", "睡眠软糖疾病词", "严禁提及失眠症等诊断名词", "改为 supports restful sleep / helps you wind down"),
     (r"\b(anxiety|depression|panic\s*attack|stress\s*disorder)\b", "🔴 致命", "睡眠软糖精神疾病词", "严禁宣称缓解焦虑症/抑郁症", "改为 calm evening routine / unwind after a busy day"),
     (r"\b(ambien|sleeping\s*pills?|sedative|knock[s]?\s*(you\s*)?out)\b", "🔴 致命", "睡眠软糖药物/强效词", "严禁对标安眠药或夸大昏睡效果", "改为 gentle bedtime support / smooth transition to sleep"),
+
+    # --- 发布关：TikTok Shop 站外引流红线（极易直接断车封号！） ---
+    (r"\b(link\s*in\s*(my\s*)?bio|check\s*(my\s*)?bio|dm\s*me|message\s*me\s*to\s*buy|whatsapp|telegram)\b", "🔴 致命", "发布关-站外引流红线", "TikTok Shop 挂车内容严禁引导站外私聊或 Bio 跳转！", "改为 tap the orange TikTok Shop cart below"),
+    (r"\b(amazon|walmart|shopify|order\s*on\s*(our|my)\s*website|buy\s*on\s*(our|my)\s*site)\b", "🔴 致命", "发布关-站外电商平台", "严禁在挂车视频提及站外购买渠道", "改为 grab yours right here on TikTok Shop"),
+
+    # --- 素材关：编造数据 / 未经证实百分比 / 虚假评价 ---
+    (r"\b(clinically\s*proven|doctor\s*recommended|9[0-9]%\s*of\s*(users|people|customers)|100%\s*satisfaction)\b", "🟠 高危", "素材关-未经证实数据宣称", "严禁编造临床数据、百分比或医生背书，无官方实证极易下架", "改为个人真实体验描述或包装实印资质（如 GMP / Third-party tested）"),
 ]
 
 # Focus Pouch 专项正检提醒：如果文本提到了 pouch，检查是否忘了标 nicotine-free

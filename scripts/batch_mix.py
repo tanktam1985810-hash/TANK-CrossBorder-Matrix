@@ -359,17 +359,19 @@ def export_ffmpeg(
         saturation = round(random.uniform(0.98, 1.05), 3)
         zoom = round(random.uniform(1.02, 1.06), 3)
 
-        # 自动生成英文 TTS 配音 + TikTok 安全区 ASS 字幕（含顶部 Hook 大字报与滚动英文字幕）
+        # 自动生成英文 TTS 配音 + TikTok 安全区 ASS 字幕 + 语义边界切镜时长
         auto_vo_path: Path | None = None
         ass_path: Path | None = None
+        semantic_cuts: list[float] = []
         if vo_script.strip() or burn_subtitles:
             try:
-                auto_vo_path, ass_path = tts_subtitle.generate_vo_and_subtitles(
+                auto_vo_path, ass_path, semantic_cuts = tts_subtitle.generate_vo_and_subtitles(
                     vo_script=vo_script.strip(),
                     hook_text=item.get("hook_text", ""),
                     out_dir=tmp_dir,
                     stem=item["video_id"],
                     voice=tts_voice,
+                    clip_count=len(item["clips"]),
                 )
             except Exception as exc:
                 print(f"⚠️ TTS/字幕生成回退（将继续渲染画面）：{exc}")
@@ -378,14 +380,21 @@ def export_ffmpeg(
         filter_parts = []
         concat_streams = []
         for idx, clip in enumerate(item["clips"]):
-            inputs.extend(["-i", str(clip)])
+            # 若有语义切镜时长，则循环补足或精准截断至该句说完的语义边界，避免话说到一半硬切镜头！
+            if len(semantic_cuts) == len(item["clips"]):
+                target_sec = semantic_cuts[idx]
+                inputs.extend(["-stream_loop", "-1", "-t", f"{target_sec:.2f}", "-i", str(clip)])
+                speed_expr = "setpts=PTS-STARTPTS"
+            else:
+                inputs.extend(["-i", str(clip)])
+                speed_expr = f"setpts=PTS/{speed}"
             w_zoom = int(1080 * zoom)
             h_zoom = int(1920 * zoom)
             filter_parts.append(
                 f"[{idx}:v]scale={w_zoom}:{h_zoom}:force_original_aspect_ratio=increase,"
                 f"crop=1080:1920,setsar=1,fps=30,"
                 f"eq=brightness={brightness}:saturation={saturation},"
-                f"setpts=PTS/{speed}[v{idx}]"
+                f"{speed_expr}[v{idx}]"
             )
             concat_streams.append(f"[v{idx}]")
 

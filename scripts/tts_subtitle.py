@@ -180,15 +180,47 @@ def _run_elevenlabs_tts(text: str, out_mp3: Path, api_key: str, voice_id: str) -
     return [(i * step, (i + 1) * step, c) for i, c in enumerate(chunks)]
 
 
+def compute_semantic_cut_durations(cues: list[tuple[float, float, str]], clip_count: int) -> list[float]:
+    """
+    语义边界切镜算法（PDF 第2.2节核心实践）：
+    根据 TTS 句末停顿时间戳，将整段语音均匀切分到 clip_count 个镜头，
+    确保每个切镜点都精准落在完整一句/短语结束处，绝不在单词中间硬切！
+    """
+    if not cues or clip_count <= 0:
+        return []
+    total_dur = max(cues[-1][1], 1.0)
+    if clip_count == 1:
+        return [round(total_dur, 2)]
+
+    # 优先选句末标点作为切点，不够时用短语结尾补齐
+    sentence_ends = [ed for _, ed, txt in cues if txt.strip().endswith((".", "!", "?"))]
+    all_ends = [ed for _, ed, _ in cues]
+    candidates = sentence_ends if len(sentence_ends) >= clip_count - 1 else all_ends
+
+    cuts = [0.0]
+    for i in range(1, clip_count):
+        ideal = total_dur * (i / clip_count)
+        valid = [t for t in candidates if t > cuts[-1] + 0.8 and t < total_dur - 0.6]
+        if valid:
+            best = min(valid, key=lambda t: abs(t - ideal))
+            cuts.append(best)
+        else:
+            cuts.append(ideal)
+    cuts.append(total_dur)
+
+    return [max(1.2, round(cuts[i + 1] - cuts[i], 2)) for i in range(clip_count)]
+
+
 def generate_vo_and_subtitles(
     vo_script: str,
     hook_text: str,
     out_dir: Path,
     stem: str,
     voice: str = "en-US-AriaNeural",
-) -> tuple[Path | None, Path]:
+    clip_count: int = 4,
+) -> tuple[Path | None, Path, list[float]]:
     """
-    一步生成英文配音 MP3 + TikTok 风格 ASS 字幕文件。
+    一步生成英文配音 MP3 + TikTok 风格 ASS 字幕文件 + 语义边界切镜时长列表。
     - 若 vo_script 为空，则只生成含前 3.2s HookBanner 的 ASS 字幕，音频返回 None。
     - 优先检查 ElevenLabs Key（若显式配置），否则默认使用免费 edge-tts。
     """
@@ -197,7 +229,7 @@ def generate_vo_and_subtitles(
 
     if not vo_script.strip():
         build_tiktok_ass(out_ass, hook_text=hook_text, subtitle_cues=[])
-        return None, out_ass
+        return None, out_ass, []
 
     out_mp3 = out_dir / f"{stem}_vo.mp3"
     el_key = os.getenv("ELEVENLABS_API_KEY", "").strip()
@@ -209,4 +241,5 @@ def generate_vo_and_subtitles(
         cues = asyncio.run(_run_edge_tts(vo_script, voice, out_mp3))
 
     build_tiktok_ass(out_ass, hook_text=hook_text, subtitle_cues=cues)
-    return out_mp3, out_ass
+    cut_durations = compute_semantic_cut_durations(cues, clip_count=clip_count)
+    return out_mp3, out_ass, cut_durations
