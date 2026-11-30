@@ -33,10 +33,10 @@ W, H = 1080, 1920
 # 品牌配色板（美区保健品高信任度视觉体系）
 PALETTES = {
     "krill_oil": {
-        "bg": (38, 12, 18),        # 深酒红高级底
-        "accent": (239, 68, 68),   # 红宝石点缀
-        "gold": (250, 204, 21),    # 高亮金黄字
-        "label": "ANTARCTIC KRILL OIL",
+        "bg": (78, 32, 28),        # 100% 匹配 TasTake 磷虾油实拍礼盒高奢酒红色
+        "accent": (185, 56, 48),   # 红宝石点缀
+        "gold": (245, 208, 118),   # 礼盒香槟金高亮字
+        "label": "TASTAKE 2+1 KRILL OIL DAILY PACK",
     },
     "focus_pouch": {
         "bg": (11, 46, 51),        # 深青绿极简科技底
@@ -48,7 +48,7 @@ PALETTES = {
         "bg": (18, 22, 54),        # 静谧午夜蓝底
         "accent": (139, 92, 246),  # 柔和薰衣草紫
         "gold": (253, 224, 71),    # 暖星光黄字
-        "label": "TASTAKE SLEEP GUMMIES",
+        "label": "DUAL-CHAMBER DAY & NIGHT GUMMIES",
     },
     "bundle_stack": {
         "bg": (14, 77, 69),        # PDF 第8页同款经典高端保健品深祖母绿
@@ -88,26 +88,26 @@ THEMES: dict[str, list[dict]] = {
     ],
     "krill_oil": [
         {
-            "theme_id": "krill_vs_fish_oil",
+            "theme_id": "krill_2plus1_mint_pack",
             "style": "brand_dark",
-            "caption": "Fish Oil vs. Antarctic Krill Oil: zero fishy burps and tiny ruby-red softgels. #krilloil #omega3 #tiktokshop",
+            "caption": "2 chewable ruby-red Antarctic Krill Oil softgels + 1 mint tablet inside every grab-and-go daily pack. Fresh finish, zero bulky bottles, cGMP certified. #krilloil #omega3 #tiktokshop #tastake",
             "slides": [
-                {"bucket": "01_clean_product", "top_white": "STILL SWALLOWING", "top_gold": "GIANT FISHY PILLS?", "sub": "why everyone is switching to Krill Oil", "body": "Tiny ruby-red softgels designed for clean daily Omega-3 consistency.", "footer": "SWIPE TO COMPARE >>"},
-                {"bucket": "03_info_card", "top_white": "1. ZERO", "top_gold": "FISHY BURPS", "sub": "phospholipid Omega-3 difference", "body": "No dreaded aftertaste 20 minutes after breakfast.", "footer": "SWIPE >>"},
-                {"bucket": "02_scene_demo", "top_white": "2. NATURALLY", "top_gold": "RUBY-RED ASTAXANTHIN", "sub": "clean Antarctic source", "body": "That vivid red glow comes straight from naturally occurring Astaxanthin.", "footer": "SWIPE >>"},
-                {"bucket": "02_scene_demo", "top_white": "3. EASY DAILY", "top_gold": "WELLNESS SUPPORT", "sub": "heart · brain · joint comfort", "body": "Small smooth softgels you won't leave collecting dust in the cabinet.", "footer": "SWIPE >>"},
-                {"bucket": "01_clean_product", "top_white": "UPGRADE YOUR", "top_gold": "DAILY OMEGA-3", "sub": "bundle deals live on TikTok Shop", "body": "Tap the orange cart below to grab yours while the current deal is active.", "footer": "TAP THE ORANGE CART BELOW"},
+                {"bucket": "01_clean_product", "top_white": "2+1 DAILY PACK.", "top_gold": "ZERO FISHY AFTERTASTE.", "sub": "TasTake Antarctic Krill Oil Chewable Daily Pack", "body": "2 ruby-red chewable krill oil softgels + 1 mint tablet inside every pocket pack.", "footer": "SWIPE TO SEE WHAT'S INSIDE >>"},
+                {"bucket": "02_scene_demo", "top_white": "TOSS ONE IN", "top_gold": "YOUR POCKET & GO", "sub": "30 individual daily packs per box", "body": "No giant dusty bottles on the counter. Built for busy workdays and travel.", "footer": "SWIPE >>"},
+                {"bucket": "03_info_card", "top_white": "CHEWABLE KRILL OIL", "top_gold": "+ BUILT-IN MINT", "sub": "phospholipids · EPA & DHA · natural Astaxanthin", "body": "The mint tablet right inside helps keep your breath fresh after taking Omega-3.", "footer": "SWIPE >>"},
+                {"bucket": "02_scene_demo", "top_white": "TINY RUBY-RED", "top_gold": "CHEWABLE SOFTGELS", "sub": "cGMP certified · Wellness for a freer life", "body": "Easy to chew, clean Antarctic Omega-3 support for heart, brain, and daily vitality.", "footer": "SWIPE >>"},
+                {"bucket": "01_clean_product", "top_white": "30 DAYS OF", "top_gold": "EFFORTLESS OMEGA-3", "sub": "grab the 30-pack box in TikTok Shop", "body": "Tap the orange shopping cart below to try the 2+1 daily pack switch.", "footer": "TAP THE ORANGE CART BELOW"},
             ],
         },
         {
-            "theme_id": "krill_30_plus_habit",
+            "theme_id": "krill_pocket_swap",
             "style": "blur_scene",
-            "caption": "My non-negotiable 30+ morning habit with zero fishy aftertaste. #morningroutine #krilloil #wellness",
+            "caption": "Why I ditched giant fishy horse pills for these 2+1 pocket Krill Oil + Mint daily packs! #morningroutine #krilloil #tiktokshopfinds #tastake",
             "slides": [
-                {"bucket": "02_scene_demo", "top_white": "MY NON-NEGOTIABLE", "top_gold": "30+ MORNING HABIT", "sub": "consistency beats 10 dusty bottles", "body": "Two tiny ruby-red softgels with breakfast every single day.", "footer": "SWIPE >>"},
-                {"bucket": "01_clean_product", "top_white": "TINY SOFTGELS.", "top_gold": "ZERO AFTERTASTE.", "sub": "TASTAKE Antarctic Krill Oil", "body": "Made for people who hated giant yellow fish oil capsules.", "footer": "SWIPE >>"},
-                {"bucket": "03_info_card", "top_white": "CLEAN DAILY", "top_gold": "VITALITY SUPPORT", "sub": "phospholipid Omega-3 + Astaxanthin", "body": "Supports heart, brain, and active joint comfort without the burps.", "footer": "SWIPE >>"},
-                {"bucket": "01_clean_product", "top_white": "READY TO MAKE", "top_gold": "THE 30-DAY SWITCH?", "sub": "check multi-pack savings below", "body": "Linked directly in the orange TikTok Shop cart right here.", "footer": "TAP THE ORANGE CART BELOW"},
+                {"bucket": "02_scene_demo", "top_white": "WHY I DITCHED", "top_gold": "GIANT FISHY PILLS", "sub": "meet the 2+1 Krill Oil + Mint Daily Pack", "body": "2 chewable ruby-red softgels + 1 mint tablet sealed fresh for every day.", "footer": "SWIPE >>"},
+                {"bucket": "01_clean_product", "top_white": "POCKET-SIZED", "top_gold": "30 DAILY PACKS", "sub": "TasTake · Wellness for a freer life", "body": "Keep one in your jeans pocket, laptop bag, or desk drawer — zero skipped days.", "footer": "SWIPE >>"},
+                {"bucket": "03_info_card", "top_white": "PHOSPHOLIPIDS", "top_gold": "EPA · DHA · ASTAXANTHIN", "sub": "cGMP certified daily supplement", "body": "Clean daily Omega-3 support without dreading fishy burps 20 minutes later.", "footer": "SWIPE >>"},
+                {"bucket": "01_clean_product", "top_white": "UPGRADE YOUR", "top_gold": "DAILY OMEGA-3", "sub": "30 grab-and-go packs per box", "body": "Linked directly in the orange TikTok Shop cart right below.", "footer": "TAP THE ORANGE CART BELOW"},
             ],
         },
     ],
