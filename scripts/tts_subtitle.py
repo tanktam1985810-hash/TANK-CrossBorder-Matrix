@@ -93,20 +93,28 @@ def build_tiktok_ass(
     subtitle_cues: list[tuple[float, float, str]],
     hook_duration: float = 3.2,
     theme_idx: int = 0,
+    play_res_x: int = 1080,
+    play_res_y: int = 1920,
 ) -> Path:
-    """生成 1080x1920 TikTok 安全区 ASS 字幕文件（支持多配色样式轮换防同质化）"""
+    """生成自适应画幅（9:16 竖屏 / 4:5 Meta 信息流 / 1:1 方形）安全区 ASS 字幕文件"""
     th = SUBTITLE_THEMES[theme_idx % len(SUBTITLE_THEMES)]
+    scale_y = play_res_y / 1920.0
+    hook_y = max(70, int(th["hook_y"] * scale_y))
+    sub_y = max(120, int(th["sub_y"] * scale_y)) if play_res_y >= 1600 else max(110, int(play_res_y * 0.14))
+    hook_fs = 62 if play_res_y >= 1600 else 52
+    sub_fs = 54 if play_res_y >= 1600 else 46
+    margin_r = 150 if play_res_y >= 1600 else 80
     header = f"""[Script Info]
-Title: TASTAKE TikTok Subtitles
+Title: TASTAKE Multi-Channel Subtitles
 ScriptType: v4.00+
-PlayResX: 1080
-PlayResY: 1920
+PlayResX: {play_res_x}
+PlayResY: {play_res_y}
 ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: HookBanner,Arial,62,{th['hook_color']},&H000000FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,5,2,8,90,90,{th['hook_y']},1
-Style: TikTokSub,Arial,54,{th['sub_color']},&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,90,150,{th['sub_y']},1
+Style: HookBanner,Arial,{hook_fs},{th['hook_color']},&H000000FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,5,2,8,80,80,{hook_y},1
+Style: TikTokSub,Arial,{sub_fs},{th['sub_color']},&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,80,{margin_r},{sub_y},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -253,18 +261,24 @@ def generate_vo_and_subtitles(
     theme_idx: int = 0,
     subtitle_offset: float = 0.0,
     hook_duration: float = 3.2,
+    play_res_x: int = 1080,
+    play_res_y: int = 1920,
 ) -> tuple[Path | None, Path, list[float]]:
     """
-    一步生成英文配音 MP3 + TikTok 风格 ASS 字幕文件 + 语义边界切镜时长列表。
+    一步生成英文配音 MP3 + 多画幅安全区 ASS 字幕文件 + 语义边界切镜时长列表。
     - 若 vo_script 为空，则只生成含前 3.2s HookBanner 的 ASS 字幕，音频返回 None。
-    - 若传入 subtitle_offset > 0（用于保留前段 AI 钩子原生人声），所有口播字幕时间轴会自动顺延。
+    - 若传入 subtitle_offset > 0（用于保留前段 AI/达人钩子原生人声），所有口播字幕时间轴会自动顺延。
     - 优先检查 ElevenLabs Key（若显式配置），否则默认使用免费 edge-tts。
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     out_ass = out_dir / f"{stem}.ass"
 
     if not vo_script.strip():
-        build_tiktok_ass(out_ass, hook_text=hook_text, subtitle_cues=[], hook_duration=hook_duration, theme_idx=theme_idx)
+        build_tiktok_ass(
+            out_ass, hook_text=hook_text, subtitle_cues=[],
+            hook_duration=hook_duration, theme_idx=theme_idx,
+            play_res_x=play_res_x, play_res_y=play_res_y,
+        )
         return None, out_ass, []
 
     out_mp3 = out_dir / f"{stem}_vo.mp3"
@@ -278,5 +292,9 @@ def generate_vo_and_subtitles(
 
     cut_durations = compute_semantic_cut_durations(cues, clip_count=clip_count)
     shifted_cues = [(st + subtitle_offset, ed + subtitle_offset, txt) for st, ed, txt in cues] if subtitle_offset > 0 else cues
-    build_tiktok_ass(out_ass, hook_text=hook_text, subtitle_cues=shifted_cues, hook_duration=hook_duration, theme_idx=theme_idx)
+    build_tiktok_ass(
+        out_ass, hook_text=hook_text, subtitle_cues=shifted_cues,
+        hook_duration=hook_duration, theme_idx=theme_idx,
+        play_res_x=play_res_x, play_res_y=play_res_y,
+    )
     return out_mp3, out_ass, cut_durations

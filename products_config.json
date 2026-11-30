@@ -1,0 +1,55 @@
+{
+  "products": {
+    "krill_oil": {
+      "name": "南极磷虾油 (2+1咀嚼独立包)",
+      "category": "supplements",
+      "default_channel": "tiktok_shop",
+      "default_hooks": [
+        "Stop forcing yourself to swallow horse pills",
+        "Zero fishy burps—finally an Omega-3 I actually take daily",
+        "2 chewable ruby-red krill oil softgels + 1 mint inside every pack",
+        "Why everyone is switching from yellow fish oil to ruby-red krill oil"
+      ]
+    },
+    "focus_pouch": {
+      "name": "专注 Pouch (20袋·0尼古丁0咖啡因)",
+      "category": "supplements",
+      "default_channel": "tiktok_shop",
+      "default_hooks": [
+        "100% Nicotine-Free Focus Swap (No $6 Coffee)",
+        "The cleanest desk essential of 2026 (0% Nicotine)",
+        "20 pouches per tin—zero nicotine, zero sugar, smooth daily focus"
+      ]
+    },
+    "sleep_gummies": {
+      "name": "活力&睡眠双舱软糖 (日间+夜间无褪黑素)",
+      "category": "supplements",
+      "default_channel": "tiktok_shop",
+      "default_hooks": [
+        "One twist bottle: daytime vitality + melatonin-free night wind-down",
+        "My favorite 10pm wind-down ritual (no morning grogginess)",
+        "Why I replaced two giant bottles with one dual-chamber twist jar"
+      ]
+    },
+    "smart_health_demo": {
+      "name": "健康智能产品示例 (如智能戒指/助眠仪/理疗仪，可随时新增SKU)",
+      "category": "health_tech",
+      "default_channel": "meta_dtc",
+      "default_hooks": [
+        "This smart wellness gadget upgraded my entire daily recovery routine",
+        "Why I stopped guessing my daily recovery metrics",
+        "Unboxing the cleanest smart wellness companion of 2026"
+      ]
+    },
+    "digital_gear_demo": {
+      "name": "数码配件产品示例 (如磁吸快充/蓝牙耳机/桌面外设，可随时新增SKU)",
+      "category": "digital_tech",
+      "default_channel": "meta_dtc",
+      "default_hooks": [
+        "The one desk tech upgrade I actually use every single day",
+        "Watch how fast this replaces three messy cables in my bag",
+        "Why my entire travel tech pouch just got half the size"
+      ]
+    }
+  }
+}

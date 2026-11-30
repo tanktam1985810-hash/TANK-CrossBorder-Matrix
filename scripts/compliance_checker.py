@@ -48,30 +48,80 @@ COMPLIANCE_RULES = [
     (r"\b(clinically\s*proven|doctor\s*recommended|9[0-9]%\s*of\s*(users|people|customers)|100%\s*satisfaction)\b", "🟠 高危", "素材关-未经证实数据宣称", "严禁编造临床数据、百分比或医生背书，无官方实证极易下架", "改为个人真实体验描述或包装实印资质（如 GMP / Third-party tested）"),
 ]
 
+# 渠道专属规则（TikTok Shop 站外引流 vs Meta 独立站个人属性红线）
+TIKTOK_OFFPLATFORM_RULES = [
+    (r"\b(link\s*in\s*(my\s*)?bio|check\s*(my\s*)?bio|dm\s*me|message\s*me\s*to\s*buy|whatsapp|telegram)\b", "🔴 致命", "发布关-TikTok站外引流红线", "TikTok Shop 挂车内容严禁引导站外私聊或 Bio 跳转！", "改为 tap the orange TikTok Shop cart below"),
+    (r"\b(amazon|walmart|shopify|order\s*on\s*(our|my)\s*website|buy\s*on\s*(our|my)\s*site)\b", "🔴 致命", "发布关-TikTok站外电商平台", "严禁在挂车视频提及站外购买渠道", "改为 grab yours right here on TikTok Shop"),
+]
+
+META_DTC_RULES = [
+    (r"\b(are\s+you\s+(struggling|suffering|tired\s+of\s+your|dealing\s+with\s+your)|do\s+you\s+suffer\s+from|are\s+you\s+overweight)\b", "🔴 致命", "Meta红线-Personal Attributes个人属性", "Meta 严禁第二人称直接指责/假设用户健康或身材缺陷，极易拒审封户！", "改为第一人称故事或第三人称受益表达（如 'I used to hate...' / 'Built for busy people who want...'）"),
+    (r"\b(lose\s+\d+\s*(lbs|pounds|kg)\s+in\s+\d+\s*(days|weeks))\b", "🔴 致命", "Meta红线-夸大承诺时限", "严禁承诺固定天数减重或极端见效时间", "改为日常习惯坚持与真实使用感受"),
+]
+
+HEALTH_TECH_RULES = [
+    (r"\b(diagnose[sd]?|medical\s*device|medical[\s-]*grade|fda\s*cleared|detect[s]?\s*(heart\s*attack|stroke|apnea|disease|cancer))\b", "🔴 致命", "健康智能-医疗器械资质红线", "消费级健康智能硬件严禁宣称医疗诊断/监测疾病/FDA批准，否则按医疗器械下架或封户！", "改为 designed for general wellness & daily lifestyle tracking（日常健康与生活方式追踪）"),
+    (r"\b(cure|cures|treat|treats|prevent|prevents|heal|heals)\b", "🔴 致命", "健康智能-医疗疗效宣称", "硬件产品严禁宣称治愈/治疗/预防疾病", "改为 supports daily comfort / helps optimize your routine"),
+]
+
+DIGITAL_TECH_RULES = [
+    (r"\b(fake\s*(apple|airpods|sony|samsung)|1:1\s*replica|copy\s*of\s*airpods)\b", "🔴 致命", "数码类目-商标侵权红线", "严禁提及大牌仿品/1:1复刻，直接封店封户！", "只突出自有品牌外观、实测参数与使用场景"),
+    (r"\b(100%\s*unbreakable|infinite\s*battery|never\s*breaks|guaranteed\s*forever)\b", "🟠 高危", "数码类目-绝对化夸大", "避免绝对化物理性能承诺以防虚假宣传投诉", "改为真实实测参数（如 10,000mAh / IPX5 / drop-tested）"),
+]
+
 # Focus Pouch 专项正检提醒：如果文本提到了 pouch，检查是否忘了标 nicotine-free
 POUCH_PATTERN = re.compile(r"\bpouch(es)?\b", re.IGNORECASE)
 NICOTINE_FREE_PATTERN = re.compile(r"\b(nicotine[\s-]*free|0%\s*nicotine|zero\s*nicotine|no\s*nicotine)\b", re.IGNORECASE)
 
 
-def check_text(text: str) -> list[dict]:
+def check_text(
+    text: str,
+    category: str = "supplements",
+    channel: str = "tiktok_shop",
+) -> list[dict]:
+    """
+    多品类 × 双渠道合规防火墙：
+      - category: supplements（保健品，默认）| health_tech（健康智能硬件）| digital_tech（数码产品）
+      - channel : tiktok_shop（美区小黄车，默认）| meta_dtc（独立站 Meta FB/IG 投流）
+    """
     findings = []
-    for pattern, level, category, reason, suggestion in COMPLIANCE_RULES:
+    active_rules = []
+
+    if category == "supplements":
+        # 保健品保留全部医疗/FDA/烟草规则，站外规则按渠道区分
+        for rule in COMPLIANCE_RULES:
+            if "站外" in rule[2]:
+                continue
+            active_rules.append(rule)
+    elif category == "health_tech":
+        active_rules.extend(HEALTH_TECH_RULES)
+    elif category == "digital_tech":
+        active_rules.extend(DIGITAL_TECH_RULES)
+    else:
+        active_rules.extend(COMPLIANCE_RULES)
+
+    if channel == "tiktok_shop":
+        active_rules.extend(TIKTOK_OFFPLATFORM_RULES)
+    elif channel == "meta_dtc":
+        active_rules.extend(META_DTC_RULES)
+
+    for pattern, level, rule_cat, reason, suggestion in active_rules:
         for match in re.finditer(pattern, text, re.IGNORECASE):
             findings.append({
                 "level": level,
-                "category": category,
+                "category": rule_cat,
                 "matched": match.group(0),
                 "reason": reason,
                 "suggestion": suggestion,
             })
 
     # 如果是 Focus Pouch 脚本但全文没出现 Nicotine-Free，给出安全提醒
-    if POUCH_PATTERN.search(text) and not NICOTINE_FREE_PATTERN.search(text):
+    if category == "supplements" and POUCH_PATTERN.search(text) and not NICOTINE_FREE_PATTERN.search(text):
         findings.append({
             "level": "🟡 建议补充",
             "category": "Focus Pouch 防误判保护",
             "matched": "(检测到 pouch 但未声明无尼古丁)",
-            "reason": "TikTok 机审极易把 Pouch 误判为尼古丁袋",
+            "reason": "TikTok/Meta 机审极易把 Pouch 误判为尼古丁袋",
             "suggestion": "强烈建议在字幕/文案显眼处加上 '100% Nicotine-Free / Zero Tobacco'",
         })
 
@@ -126,13 +176,15 @@ def scan_file(file_path: Path) -> int:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="TASTAKE 美区 TikTok Shop 保健品脚本合规检查工具")
+    parser = argparse.ArgumentParser(description="TASTAKE 全渠道多品类脚本合规检查工具（支持 TikTok Shop 与独立站 Meta 投流）")
     parser.add_argument("input", nargs="?", help="待检测的脚本文件路径（支持 .txt / .md / .csv）")
     parser.add_argument("--text", "-t", help="直接传入一段英文文本进行快速检测")
+    parser.add_argument("--category", choices=["supplements", "health_tech", "digital_tech"], default="supplements", help="品类：supplements / health_tech / digital_tech")
+    parser.add_argument("--channel", choices=["tiktok_shop", "meta_dtc"], default="tiktok_shop", help="渠道：tiktok_shop / meta_dtc")
     args = parser.parse_args()
 
     if args.text:
-        ok = print_report("命令行文本", check_text(args.text))
+        ok = print_report(f"命令行文本[{args.category}/{args.channel}]", check_text(args.text, category=args.category, channel=args.channel))
         sys.exit(0 if ok else 2)
 
     if args.input:

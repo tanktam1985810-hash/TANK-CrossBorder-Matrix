@@ -100,14 +100,16 @@ def generate_kie_hook(
     aspect_ratio: str = "9:16",
     generate_audio: bool = True,
     scene_tag: str = "",
+    category: str = "supplements",
+    channel: str = "tiktok_shop",
     poll_interval: int = 8,
     timeout_sec: int = 420,
 ) -> dict:
-    # 1. 合规防火墙拦截
-    findings = compliance_checker.check_text(prompt)
+    # 1. 多品类分渠道合规防火墙拦截
+    findings = compliance_checker.check_text(prompt, category=category, channel=channel)
     fatal = [f for f in findings if "致命" in f["level"]]
     if fatal:
-        raise ValueError(f"AI 提示词命中美区合规红线：{fatal[0]['matched']} -> {fatal[0]['reason']}")
+        raise ValueError(f"AI 提示词命中 [{category}/{channel}] 合规红线：{fatal[0]['matched']} -> {fatal[0]['reason']}")
 
     api_key = _get_api_key()
     headers = {
@@ -246,8 +248,10 @@ def generate_kie_hook(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="TASTAKE Kie.ai AI 开头钩子视频生成器")
-    parser.add_argument("--product", choices=["krill_oil", "focus_pouch", "sleep_gummies"], required=True)
+    parser = argparse.ArgumentParser(description="TASTAKE Kie.ai AI 开头钩子视频生成器（支持全品类 SKU）")
+    parser.add_argument("--product", required=True, help="产品代码（支持保健品/健康智能/数码等任意 SKU）")
+    parser.add_argument("--category", choices=["supplements", "health_tech", "digital_tech"], default="supplements", help="品类合规模式")
+    parser.add_argument("--channel", choices=["tiktok_shop", "meta_dtc"], default="tiktok_shop", help="渠道合规模式")
     parser.add_argument("--prompt", required=True, help="英文视频提示词（必须合规）")
     parser.add_argument("--ref-image", action="append", default=[], help="本地产品参考图路径（可传多张）")
     parser.add_argument("--model", default="", help="Kie.ai 模型名，默认 magi-2/reference-to-video")
@@ -266,6 +270,8 @@ def main():
         aspect_ratio=args.aspect_ratio,
         generate_audio=not args.no_audio,
         scene_tag=args.scene,
+        category=args.category,
+        channel=args.channel,
     )
 
 

@@ -129,9 +129,9 @@ def slice_pool(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="TASTAKE 4K 长原片防虚焦智能拆条扩库工具")
+    parser = argparse.ArgumentParser(description="TASTAKE 4K 长原片防虚焦智能拆条扩库工具（支持任意多品类 SKU）")
     parser.add_argument("--src", required=True, help="原始实拍视频文件夹路径")
-    parser.add_argument("--product", choices=["krill_oil", "focus_pouch", "sleep_gummies"], required=True, help="目标产品线")
+    parser.add_argument("--product", required=True, help="目标产品代码（如 krill_oil / focus_pouch / sleep_gummies / smart_ring / earbuds_pro 等任意 SKU）")
     parser.add_argument("--max-slices", type=int, default=28, help="本次最多新增切片条数（默认 28 段）")
     parser.add_argument("--clip-dur", type=float, default=4.2, help="每段切片时长（默认 4.2 秒）")
     parser.add_argument("--min-sharpness", type=float, default=55.0, help="清晰度阈值（默认 55，低于此值视为虚焦自动丢弃）")

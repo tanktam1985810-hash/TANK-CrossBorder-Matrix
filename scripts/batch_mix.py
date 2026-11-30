@@ -17,12 +17,13 @@ import argparse
 import csv
 import hashlib
 import itertools
+import json
 import random
 import re
 import shutil
 import subprocess
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 # 引入同目录的合规检测器，确保批量标题/字幕零红线词
@@ -32,12 +33,45 @@ sys.path.insert(0, str(SCRIPT_DIR))
 import compliance_checker  # noqa: E402
 import tts_subtitle  # noqa: E402
 
-PRODUCTS = ["krill_oil", "focus_pouch", "sleep_gummies"]
+PRODUCTS_CONFIG_FILE = ROOT_DIR / "products_config.json"
+DEFAULT_PRODUCTS = ["krill_oil", "focus_pouch", "sleep_gummies"]
+CREATOR_HOOK_DIR = "01_Creator_Hook"
 AI_HOOK_DIR = "01_AI_Hook"
 STAGES = ["01_Hook", "02_Pain", "03_Product", "04_CTA"]
+META_EXTRA_STAGES = ["05_Proof", "06_Offer"]
 AUDIO_DIRS = ["05_VO", "06_BGM"]
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".mkv"}
 AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac"}
+ASPECT_MAP = {
+    "9:16": (1080, 1920),  # TikTok / IG Reels / FB Reels
+    "4:5": (1080, 1350),   # Meta Feed 信息流黄金竖图比例
+    "1:1": (1080, 1080),   # Meta 通用方图比例
+}
+
+
+def load_products_config() -> dict:
+    """从根目录 products_config.json 动态加载全品类 SKU 配置（支持保健品 / 健康智能 / 数码随时加品）"""
+    if PRODUCTS_CONFIG_FILE.exists():
+        try:
+            data = json.loads(PRODUCTS_CONFIG_FILE.read_text(encoding="utf-8-sig"))
+            if isinstance(data.get("products"), dict):
+                return data["products"]
+        except Exception as exc:
+            print(f"⚠️ 读取 products_config.json 失败，使用内置默认配置：{exc}")
+    return {p: {"name": p, "category": "supplements", "default_channel": "tiktok_shop"} for p in DEFAULT_PRODUCTS}
+
+
+def get_product_meta(product: str) -> dict:
+    cfg = load_products_config()
+    return cfg.get(product, {
+        "name": product,
+        "category": "digital_tech",
+        "default_channel": "meta_dtc",
+        "default_hooks": [f"Why everyone is switching to {product.replace('_', ' ')}"],
+    })
+
+
+PRODUCTS = list(load_products_config().keys())
 
 DEFAULT_HOOKS = {
     "krill_oil": [
@@ -64,23 +98,60 @@ DEFAULT_HOOKS = {
 }
 
 
-def init_workspace():
-    """初始化 TASTAKE 标准 4 段式模块化素材目录结构（含 AI 钩子独占库 01_AI_Hook）"""
+def init_workspace(extra_products: list[str] | None = None):
+    """初始化全渠道多品类模块化素材目录结构（含达人授权库 01_Creator_Hook、AI 钩子库 01_AI_Hook 及 Meta 长广告分段）"""
     assets_root = ROOT_DIR / "assets"
-    for product in PRODUCTS:
-        for sub in [AI_HOOK_DIR] + STAGES + AUDIO_DIRS:
+    cfg = load_products_config()
+    all_prods = list(dict.fromkeys(list(cfg.keys()) + (extra_products or [])))
+
+    for product in all_prods:
+        for sub in [CREATOR_HOOK_DIR, AI_HOOK_DIR] + STAGES + META_EXTRA_STAGES + AUDIO_DIRS:
             (assets_root / product / sub).mkdir(parents=True, exist_ok=True)
         hooks_file = assets_root / product / "hooks.txt"
         if not hooks_file.exists():
-            hooks_file.write_text("\n".join(DEFAULT_HOOKS[product]) + "\n", encoding="utf-8")
+            hooks = cfg.get(product, {}).get("default_hooks") or DEFAULT_HOOKS.get(product) or [f"Upgrade your daily routine with {product}"]
+            hooks_file.write_text("\n".join(hooks) + "\n", encoding="utf-8")
 
     (ROOT_DIR / "output").mkdir(parents=True, exist_ok=True)
     (ROOT_DIR / "logs").mkdir(parents=True, exist_ok=True)
-    print(f"✅ 已完成素材库目录初始化：{assets_root}")
-    print("请将实拍/AI 素材分别放入：")
-    for product in PRODUCTS:
-        print(f"  - assets/{product}/01_AI_Hook（AI 专属开头钩子，每条仅用 1 次绝不重复）")
-        print(f"  - assets/{product}/01_Hook ~ 04_CTA（实拍分段）, 05_VO（配音）, 06_BGM（背景音乐）")
+
+    # 初始化达人授权台账（防止 Meta 投流误用已过授权期的达人肖像！）
+    rights_csv = ROOT_DIR / "logs" / "creator_rights.csv"
+    if not rights_csv.exists():
+        with rights_csv.open("w", encoding="utf-8-sig", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(["clip_filename", "creator_handle", "product", "authorized_channels", "expires_on", "spark_or_whitelisting_code", "notes"])
+            writer.writerow(["EXAMPLE_creator_sarah_01.mp4", "@sarah.wellness", "krill_oil", "tiktok_shop+meta_dtc", "2027-06-30", "PASTE_CODE_HERE", "示例行：达人授权到期前自动放行，过期将红牌拦截"])
+
+    print(f"✅ 已完成多品类素材库目录初始化：{assets_root}")
+    print(f"📋 达人授权台账已就绪：{rights_csv}")
+    for product in all_prods:
+        cat = cfg.get(product, {}).get("category", "custom")
+        print(f"  - assets/{product}/ [{cat}]: 01_Creator_Hook（达人授权）| 01_AI_Hook（AI独占）| 01_Hook~04_CTA | 05_Proof / 06_Offer（Meta长广告）")
+
+
+def check_creator_clip_rights(clip_name: str, channel: str = "meta_dtc") -> tuple[bool, str]:
+    """核验达人素材是否在授权有效期内（未登记在台账里则默认放行并给出提醒，已过期则拦截！）"""
+    rights_csv = ROOT_DIR / "logs" / "creator_rights.csv"
+    if not rights_csv.exists():
+        return True, ""
+    today = date.today()
+    with rights_csv.open("r", encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            if (row.get("clip_filename") or "").strip() == clip_name:
+                exp_str = (row.get("expires_on") or "").strip()
+                channels = (row.get("authorized_channels") or "").lower()
+                if channel and channels and channel not in channels and "all" not in channels:
+                    return False, f"达人素材 [{clip_name}] 仅授权给 [{channels}]，未授权用于 [{channel}]！"
+                if exp_str:
+                    try:
+                        exp_date = date.fromisoformat(exp_str)
+                        if exp_date < today:
+                            return False, f"达人素材 [{clip_name}] 授权已于 {exp_str} 过期，严禁投流使用！"
+                    except ValueError:
+                        pass
+                return True, f"达人授权有效（{row.get('creator_handle', '')}，有效期至 {exp_str}）"
+    return True, ""
 
 
 def list_media(folder: Path, exts: set[str]) -> list[Path]:
@@ -89,17 +160,17 @@ def list_media(folder: Path, exts: set[str]) -> list[Path]:
     return sorted([p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in exts])
 
 
-def load_hooks(product_dir: Path) -> list[str]:
+def load_hooks(product_dir: Path, category: str = "supplements", channel: str = "tiktok_shop") -> list[str]:
     hooks_file = product_dir / "hooks.txt"
     if not hooks_file.exists():
         return [""]
     lines = [line.strip() for line in hooks_file.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
     safe_lines = []
     for line in lines:
-        findings = compliance_checker.check_text(line)
+        findings = compliance_checker.check_text(line, category=category, channel=channel)
         fatal = [f for f in findings if "致命" in f["level"]]
         if fatal:
-            print(f"🚫 已自动拦截高危违规大字报标题: \"{line}\" -> {fatal[0]['reason']}")
+            print(f"🚫 已自动拦截高危违规大字报标题 [{category}/{channel}]: \"{line}\" -> {fatal[0]['reason']}")
             continue
         safe_lines.append(line)
     return safe_lines or [""]
@@ -270,15 +341,24 @@ def build_unique_combos(
     prefer_ai_hook: bool = True,
     recent_window: int = 6,
     scene_tag: str = "",
+    hook_source: str = "auto",
+    ad_format: str = "tiktok_15s",
+    category: str = "",
+    channel: str = "",
 ) -> list[dict]:
     """
-    强防同质化混剪组合引擎 v2.0：
-      1. 优先独占消耗 assets/<product>/01_AI_Hook/ 里的 AI 开头钩子（每条仅用 1 次，永不复用）；
-      2. 自动统计全量历史频次，始终优先抽取“从未用过 / 使用次数最少”的实拍镜头；
-      3. 强约束 --max-overlap（默认 <=1，严格模式 =0），保证同批次及最近 N 条视频画面不撞车！
+    全渠道多品类防同质化组合引擎 v3.0：
+      1. 支持保健品 / 健康智能 / 数码任意 SKU（通过 products_config.json 动态加载）；
+      2. 支持达人授权真人开头（01_Creator_Hook + 授权到期拦截）与 AI 独占开头（01_AI_Hook）；
+      3. 支持 15 秒 TikTok 爆款快切（tiktok_15s）与 30~60 秒独立站 Meta 长广告（meta_long，6段直效结构）；
+      4. 场景标签自动匹配（--scene）+ 强防同质化（--max-overlap 0/1）+ 连拍编号防重！
     """
     if seed is not None:
         random.seed(seed)
+
+    meta = get_product_meta(product)
+    eff_category = category.strip() or meta.get("category", "supplements")
+    eff_channel = channel.strip() or ("meta_dtc" if ad_format == "meta_long" else meta.get("default_channel", "tiktok_shop"))
 
     if demo_if_empty:
         ensure_demo_assets_if_empty(product)
@@ -292,15 +372,27 @@ def build_unique_combos(
     recent_clip_sets: list[set[str]] = list(history["recent_clip_sets"])
     product_total: int = history["product_total"]
 
+    # 达人授权池（自动校验 creator_rights.csv 到期时间与渠道授权！）
+    creator_hook_dir = product_dir / CREATOR_HOOK_DIR
+    valid_creator_hooks: list[Path] = []
+    if hook_source in {"auto", "creator"}:
+        for p in list_media(creator_hook_dir, VIDEO_EXTS):
+            ok_rights, msg_rights = check_creator_clip_rights(p.name, channel=eff_channel)
+            if not ok_rights:
+                print(f"🚫 {msg_rights}")
+                continue
+            valid_creator_hooks.append(p)
+        random.shuffle(valid_creator_hooks)
+
     ai_hook_dir = product_dir / AI_HOOK_DIR
-    all_ai_hooks = list_media(ai_hook_dir, VIDEO_EXTS) if prefer_ai_hook else []
+    all_ai_hooks = list_media(ai_hook_dir, VIDEO_EXTS) if (prefer_ai_hook and hook_source in {"auto", "ai"}) else []
     unused_ai_hooks = [p for p in all_ai_hooks if p.name not in used_hooks_ever]
     random.shuffle(unused_ai_hooks)
 
     stage_files: dict[str, list[Path]] = {}
     for stage in STAGES:
         files = list_media(product_dir / stage, VIDEO_EXTS)
-        if stage == "01_Hook" and not files and unused_ai_hooks:
+        if stage == "01_Hook" and not files and (unused_ai_hooks or valid_creator_hooks):
             stage_files[stage] = []
             continue
         if not files:
@@ -309,9 +401,12 @@ def build_unique_combos(
             )
         stage_files[stage] = files
 
+    proof_files = list_media(product_dir / "05_Proof", VIDEO_EXTS)
+    offer_files = list_media(product_dir / "06_Offer", VIDEO_EXTS)
+
     vo_files = list_media(product_dir / "05_VO", AUDIO_EXTS)
     bgm_files = list_media(product_dir / "06_BGM", AUDIO_EXTS)
-    hooks = load_hooks(product_dir)
+    hooks = load_hooks(product_dir, category=eff_category, channel=eff_channel)
 
     selected: list[dict] = []
     batch_sigs: set[str] = set()
@@ -321,14 +416,25 @@ def build_unique_combos(
     date_tag = datetime.now().strftime("%Y%m%d_%H%M%S")
 
     for idx in range(1, count + 1):
-        # 1. 决定 Hook 候选列表：有未使用 AI 钩子时优先 1 对 1 独占消耗（若指定 --scene 则优先同场景钩子）
-        using_ai_hook = False
-        if prefer_ai_hook and unused_ai_hooks:
+        # 1. 决定 Hook 候选列表：按 hook_source 优先级选取（creator 达人授权 > ai 独占 > 实拍）
+        hook_origin = "real"
+        if hook_source == "creator" or (hook_source == "auto" and valid_creator_hooks):
+            hook_candidates = sorted(
+                valid_creator_hooks,
+                key=lambda p: (
+                    _scene_match_tier(p.name, scene_tag),
+                    1 if p.name in batch_hooks_used else 0,
+                    clip_counts.get(p.name, 0) + batch_clip_counts.get(p.name, 0),
+                    random.random(),
+                ),
+            )[:12]
+            hook_origin = "creator"
+        elif (hook_source == "ai" or (hook_source == "auto" and prefer_ai_hook)) and unused_ai_hooks:
             hook_candidates = sorted(
                 unused_ai_hooks,
                 key=lambda p: (_scene_match_tier(p.name, scene_tag), random.random()),
             )[:12]
-            using_ai_hook = True
+            hook_origin = "ai"
         else:
             hook_candidates = sorted(
                 stage_files["01_Hook"],
@@ -339,6 +445,9 @@ def build_unique_combos(
                     random.random(),
                 ),
             )[:16]
+            hook_origin = "real"
+
+        using_ai_hook = (hook_origin == "ai")
 
         # 自动从首个候选 Hook 文件名识别场景标签（如 S01_Kitchen_AIHOOK_xxx.mp4），除非显式传了 --scene
         effective_scene = scene_tag.strip() or (_extract_scene_tag(hook_candidates[0].name) if hook_candidates else "")
@@ -419,6 +528,29 @@ def build_unique_combos(
         for clip_obj in (h, p, pr, c):
             batch_clip_counts[clip_obj.name] = batch_clip_counts.get(clip_obj.name, 0) + 1
 
+        # 如果是 Meta 独立站 30-60s 长广告模式（meta_long），自动扩展为 6 段直效结构：Hook -> Pain -> Product -> Proof -> Offer -> CTA
+        final_clips = [h, p, pr, c]
+        if ad_format == "meta_long":
+            chosen_names = {x.name for x in final_clips}
+            extra_pool = sorted(
+                proof_files + offer_files + stage_files["03_Product"] + stage_files["02_Pain"] + stage_files["04_CTA"],
+                key=lambda x: (_scene_match_tier(x.name, effective_scene), clip_counts.get(x.name, 0), random.random()),
+            )
+            extras: list[Path] = []
+            for cand in extra_pool:
+                if len(extras) >= 2:
+                    break
+                if cand.name in chosen_names:
+                    continue
+                if _has_same_or_adjacent_take(final_clips + extras + [cand]):
+                    continue
+                extras.append(cand)
+                chosen_names.add(cand.name)
+            if len(extras) == 2:
+                final_clips = [h, p, pr, extras[0], extras[1], c]
+            elif len(extras) == 1:
+                final_clips = [h, p, pr, extras[0], c]
+
         vo = random.choice(vo_files) if vo_files else None
         bgm = random.choice(bgm_files) if bgm_files else None
         hook_text = hooks[(product_total + idx - 1) % len(hooks)]
@@ -429,13 +561,17 @@ def build_unique_combos(
             "video_id": f"TASTAKE_{product}_{date_tag}_{idx:02d}",
             "product": product,
             "signature": sig,
-            "clips": [h, p, pr, c],
+            "clips": final_clips,
             "vo": vo,
             "bgm": bgm,
             "hook_text": hook_text,
             "speed": speed,
             "theme_idx": theme_idx,
             "is_ai_hook": using_ai_hook,
+            "hook_origin": hook_origin,
+            "ad_format": ad_format,
+            "category": eff_category,
+            "channel": eff_channel,
             "scene_tag": effective_scene,
             "overlap_batch": b_ov,
             "overlap_recent": r_ov,
@@ -572,17 +708,22 @@ def export_ffmpeg(
     burn_subtitles: bool = True,
     keep_hook_audio: bool = False,
     hook_banner_override: str = "",
+    aspect: str = "9:16",
+    category: str = "supplements",
+    channel: str = "tiktok_shop",
 ):
-    """直接用 FFmpeg 批量拼装并加入微弱防查重扰动 + 自动英文配音(TTS) + 自动烧录 TikTok 安全区字幕，输出 1080x1920 MP4"""
+    """直接用 FFmpeg 批量拼装并加入微弱防查重扰动 + 自动英文配音(TTS) + 多画幅安全区字幕，支持 9:16 / 4:5 / 1:1 成片"""
     if not shutil.which("ffmpeg"):
         print("❌ 本机未检测到 ffmpeg，请先安装 FFmpeg 并加入系统 PATH，或改用 --engine plan / jianying。")
         sys.exit(1)
 
+    out_w, out_h = ASPECT_MAP.get(aspect, (1080, 1920))
+
     if vo_script.strip():
-        findings = compliance_checker.check_text(vo_script)
+        findings = compliance_checker.check_text(vo_script, category=category, channel=channel)
         fatal = [f for f in findings if "致命" in f["level"]]
         if fatal:
-            raise ValueError(f"配音脚本命中合规红线词：{fatal[0]['matched']} -> {fatal[0]['reason']}")
+            raise ValueError(f"配音脚本命中 [{category}/{channel}] 合规红线词：{fatal[0]['matched']} -> {fatal[0]['reason']}")
 
     out_dir = ROOT_DIR / "output" / "rendered_mp4"
     tmp_dir = ROOT_DIR / "output" / "_tts_sub_cache"
@@ -619,6 +760,8 @@ def export_ffmpeg(
                     theme_idx=item.get("theme_idx", 0),
                     subtitle_offset=hook_dur if use_native_hook_audio else 0.0,
                     hook_duration=min(hook_dur, 3.8) if use_native_hook_audio else 3.2,
+                    play_res_x=out_w,
+                    play_res_y=out_h,
                 )
                 # 若任意一段实拍切分时长 > 3.6s，则自动从素材库补抽全新不相邻实拍镜头快切，彻底禁止原地循环！
                 if auto_vo_path and auto_vo_path.exists():
@@ -627,7 +770,7 @@ def export_ffmpeg(
                     if desired_body_cnt > tts_clip_cnt:
                         prod_dir = ROOT_DIR / "assets" / item["product"]
                         pool_extra = []
-                        for st in ("03_Product", "02_Pain", "04_CTA", "01_Hook"):
+                        for st in ("05_Proof", "06_Offer", "03_Product", "02_Pain", "04_CTA", "01_Hook"):
                             pool_extra.extend(list_media(prod_dir / st, VIDEO_EXTS))
                         cur_scene = item.get("scene_tag", "")
                         pool_extra.sort(key=lambda p: (_scene_match_tier(p.name, cur_scene), random.random()))
@@ -674,12 +817,12 @@ def export_ffmpeg(
                 speed_expr = f"setpts=PTS/{speed}"
                 cur_zoom = zoom
 
-            w_zoom = int(1080 * cur_zoom)
-            h_zoom = int(1920 * cur_zoom)
+            w_zoom = int(out_w * cur_zoom)
+            h_zoom = int(out_h * cur_zoom)
             eq_part = "" if (idx == 0 and use_native_hook_audio) else f"eq=brightness={brightness}:saturation={saturation},"
             filter_parts.append(
                 f"[{idx}:v]scale={w_zoom}:{h_zoom}:force_original_aspect_ratio=increase,"
-                f"crop=1080:1920,setsar=1,fps=30,"
+                f"crop={out_w}:{out_h},setsar=1,fps=30,"
                 f"{eq_part}"
                 f"{speed_expr}[v{idx}]"
             )
@@ -729,10 +872,12 @@ def export_ffmpeg(
             str(out_path),
         ])
 
-        hook_tag = "AI独占钩子" if item.get("is_ai_hook") else "实拍钩子"
+        origin_map = {"creator": "达人授权真人钩子", "ai": "AI独占钩子", "real": "实拍钩子"}
+        hook_tag = origin_map.get(item.get("hook_origin", "real"), "AI独占钩子" if item.get("is_ai_hook") else "实拍钩子")
         clip_names = " -> ".join(c.name for c in render_clips)
         print(
-            f"⚙️ 正在渲染：{out_path.name}（{hook_tag} | 共{len(render_clips)}段快切不循环 | 字幕配色#{item.get('theme_idx', 0)} | "
+            f"⚙️ 正在渲染：{out_path.name}（{hook_tag} | 画幅={aspect} | 模式={item.get('ad_format', 'tiktok_15s')} | "
+            f"共{len(render_clips)}段快切不循环 | 字幕配色#{item.get('theme_idx', 0)} | "
             f"重叠度: 本批={item.get('overlap_batch', 0)}/近历史={item.get('overlap_recent', 0)}）\n"
             f"   🎞️ 镜头清单：{clip_names}"
         )
@@ -744,35 +889,49 @@ def export_ffmpeg(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="TASTAKE 4段式模块化批量混剪与去重草稿工具")
-    parser.add_argument("--init", action="store_true", help="一键创建标准素材文件夹结构与默认英文 Hook 模板")
-    parser.add_argument("--product", choices=PRODUCTS, help="选择产品线：krill_oil / focus_pouch / sleep_gummies")
+    parser = argparse.ArgumentParser(description="TASTAKE 全渠道多品类模块化混剪引擎（支持 TikTok 15s + Meta 30-60s 长广告 + 达人授权混剪）")
+    parser.add_argument("--init", action="store_true", help="一键创建多品类标准素材文件夹与达人授权台账")
+    parser.add_argument("--product", help="产品代码（支持 products_config.json 中任意保健品/健康智能/数码 SKU，也可直接传新 SKU 名）")
     parser.add_argument("--count", type=int, default=5, help="本次批量生成条数（默认 5 条）")
     parser.add_argument("--engine", choices=["plan", "jianying", "capcut", "ffmpeg"], default="plan",
                         help="输出模式：plan(仅出防重排期表) / jianying / capcut / ffmpeg")
+    parser.add_argument("--format", dest="ad_format", choices=["tiktok_15s", "meta_long"], default="tiktok_15s",
+                        help="广告片型：tiktok_15s（15秒短平快）| meta_long（30-60秒独立站 Meta 直效长广告）")
+    parser.add_argument("--aspect", choices=["9:16", "4:5", "1:1"], default="9:16",
+                        help="输出画幅：9:16（TikTok/Reels）| 4:5（Meta Feed 黄金竖图）| 1:1（Meta 方图）")
+    parser.add_argument("--hook-source", choices=["auto", "creator", "ai", "real"], default="auto",
+                        help="开头来源：auto（优先达人授权 > AI独占 > 实拍）| creator（强制达人真人混剪）| ai | real")
+    parser.add_argument("--category", choices=["", "supplements", "health_tech", "digital_tech"], default="",
+                        help="品类合规模式（留空则自动按 products_config.json 匹配）")
+    parser.add_argument("--channel", choices=["", "tiktok_shop", "meta_dtc"], default="",
+                        help="渠道合规模式（留空则自动按 format/配置匹配：tiktok_shop 或 meta_dtc）")
     parser.add_argument("--draft-dir", help="剪映或 CapCut 本地草稿文件夹路径（使用 jianying/capcut 模式时必填）")
     parser.add_argument("--vo-script", default="", help="可选：英文口播稿，FFmpeg 模式自动生成美式 TTS 配音并烧录同步字幕")
     parser.add_argument("--tts-voice", default="en-US-AriaNeural", help="英文配音音色（默认 en-US-AriaNeural，可选 female_energetic/female_warm/male_punchy/male_calm/elevenlabs）")
-    parser.add_argument("--no-subtitles", action="store_true", help="关闭 FFmpeg 模式自动烧录 TikTok 风格字幕")
-    parser.add_argument("--keep-hook-audio", action="store_true", help="保留第 1 段 AI 钩子原生人声与环境音，从第 2 段实拍无缝切入英文 TTS 产品介绍")
+    parser.add_argument("--no-subtitles", action="store_true", help="关闭 FFmpeg 模式自动烧录安全区字幕")
+    parser.add_argument("--keep-hook-audio", action="store_true", help="保留第 1 段 AI/达人钩子原生人声与环境音，从第 2 段实拍无缝切入英文 TTS 产品介绍")
     parser.add_argument("--hook-banner", default="", help="可选：自定义前 3~4 秒顶部英文大字报标题")
-    parser.add_argument("--scene", default="", help="可选：场景标签锁定（如 S01_Kitchen / S02_Office / S03_Mall / S05_Bedside），强制 AI 开头只衔接同场景与微距实拍")
+    parser.add_argument("--scene", default="", help="可选：场景标签锁定（如 S01_Kitchen / S02_Office / S03_Mall / S05_Bedside），强制开头只衔接同场景与微距实拍")
     parser.add_argument("--max-overlap", type=int, default=1, help="强防同质化阈值：与同批次及最近6条视频最多允许重叠的片段数（默认 1，填 0 为绝对零重叠）")
-    parser.add_argument("--strict-zero-overlap", action="store_true", help="开启最高级别防同质化（等价于 --max-overlap 0，每条视频 4 段镜头完全不同）")
-    parser.add_argument("--no-ai-hook", action="store_true", help="不使用 01_AI_Hook 独占池，仅从 01_Hook 实拍库抽取开头")
+    parser.add_argument("--strict-zero-overlap", action="store_true", help="开启最高级别防同质化（等价于 --max-overlap 0，每条视频镜头完全不同）")
+    parser.add_argument("--no-ai-hook", action="store_true", help="不使用 01_AI_Hook 独占池")
     parser.add_argument("--demo-if-empty", action="store_true", help="若素材目录为空则自动生成占位测试素材")
     parser.add_argument("--seed", type=int, help="可选随机种子，方便复现")
     args = parser.parse_args()
 
     if args.init:
-        init_workspace()
+        init_workspace([args.product] if args.product else None)
         return
 
     if not args.product:
-        parser.error("请指定 --product（krill_oil / focus_pouch / sleep_gummies），或先运行 --init 初始化目录。")
+        parser.error("请指定 --product（如 krill_oil / focus_pouch / sleep_gummies / smart_health_demo / digital_gear_demo），或先运行 --init 初始化目录。")
 
     if args.engine in {"jianying", "capcut"} and not args.draft_dir:
         parser.error(f"使用 --engine {args.engine} 时必须传入 --draft-dir 指定本地草稿目录！")
+
+    meta = get_product_meta(args.product)
+    eff_category = args.category or meta.get("category", "supplements")
+    eff_channel = args.channel or ("meta_dtc" if args.ad_format == "meta_long" else meta.get("default_channel", "tiktok_shop"))
 
     effective_max_overlap = 0 if args.strict_zero_overlap else max(0, args.max_overlap)
     combos = build_unique_combos(
@@ -783,9 +942,13 @@ def main():
         max_overlap=effective_max_overlap,
         prefer_ai_hook=not args.no_ai_hook,
         scene_tag=args.scene,
+        hook_source=args.hook_source,
+        ad_format=args.ad_format,
+        category=eff_category,
+        channel=eff_channel,
     )
 
-    # 保存本次批次排期表（无论哪种引擎都留存一份，方便运营追踪每个账号发了哪条）
+    # 保存本次批次排期表（无论哪种引擎都留存一份，方便运营追踪每个账号/广告组发了哪条）
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     plan_csv = ROOT_DIR / "output" / f"batch_plan_{args.product}_{ts}.csv"
     plan_csv.parent.mkdir(parents=True, exist_ok=True)
@@ -801,12 +964,12 @@ def main():
             "hook_clip": item["clips"][0].name,
             "pain_clip": item["clips"][1].name,
             "product_clip": item["clips"][2].name,
-            "cta_clip": item["clips"][3].name,
+            "cta_clip": item["clips"][-1].name,
             "vo_clip": item["vo"].name if item["vo"] else "",
             "bgm_clip": item["bgm"].name if item["bgm"] else "",
             "hook_text": item["hook_text"],
             "speed": item["speed"],
-            "engine": args.engine,
+            "engine": f"{args.engine}:{args.ad_format}:{args.aspect}",
         })
 
     if args.engine in {"jianying", "capcut"}:
@@ -819,6 +982,9 @@ def main():
             burn_subtitles=not args.no_subtitles,
             keep_hook_audio=args.keep_hook_audio,
             hook_banner_override=args.hook_banner,
+            aspect=args.aspect,
+            category=eff_category,
+            channel=eff_channel,
         )
 
     # 写入本次排期表 & 永久防重库
