@@ -76,14 +76,14 @@ def _split_script_into_chunks(script: str, words_per_chunk: int = 6) -> list[str
     return chunks
 
 
-# 3 套差异化 TikTok 字幕配色预设（轮换使用，避免批量成片视觉同质化）
+# 3 套差异化 TikTok 字幕配色预设（轮换使用，避免批量成片视觉同质化，顶部留白避开真人额头）
 SUBTITLE_THEMES = [
     # 0: 经典美区高对比（亮黄顶部大字 + 纯白黑描边字幕）
-    {"hook_color": "&H0000E5FF", "sub_color": "&H00FFFFFF", "hook_y": 250, "sub_y": 520},
+    {"hook_color": "&H0000E5FF", "sub_color": "&H00FFFFFF", "hook_y": 155, "sub_y": 500},
     # 1: 活力薄荷青点缀（纯白顶部大字 + 浅黄黑描边字幕）
-    {"hook_color": "&H00FFFFFF", "sub_color": "&H0066F5FF", "hook_y": 290, "sub_y": 480},
-    # 2: 高级香槟金（香槟金顶部大字 + 纯白大号字幕，略上移）
-    {"hook_color": "&H0076D0F5", "sub_color": "&H00FFFFFF", "hook_y": 220, "sub_y": 560},
+    {"hook_color": "&H00FFFFFF", "sub_color": "&H0066F5FF", "hook_y": 175, "sub_y": 470},
+    # 2: 高级香槟金（香槟金顶部大字 + 纯白大号字幕）
+    {"hook_color": "&H0076D0F5", "sub_color": "&H00FFFFFF", "hook_y": 150, "sub_y": 530},
 ]
 
 
@@ -142,7 +142,7 @@ async def _run_edge_tts(text: str, voice: str, out_mp3: Path) -> list[tuple[floa
     for candidate in dict.fromkeys(fallback_voices):
         try:
             word_timings = []
-            communicate = edge_tts.Communicate(text, voice=candidate, rate="+4%")
+            communicate = edge_tts.Communicate(text, voice=candidate, rate="+9%")
             out_mp3.parent.mkdir(parents=True, exist_ok=True)
             with out_mp3.open("wb") as f:
                 async for chunk in communicate.stream():
@@ -206,11 +206,15 @@ def _run_elevenlabs_tts(text: str, out_mp3: Path, api_key: str, voice_id: str) -
     return [(i * step, (i + 1) * step, c) for i, c in enumerate(chunks)]
 
 
-def compute_semantic_cut_durations(cues: list[tuple[float, float, str]], clip_count: int) -> list[float]:
+def compute_semantic_cut_durations(
+    cues: list[tuple[float, float, str]],
+    clip_count: int,
+    max_seg_sec: float = 3.6,
+) -> list[float]:
     """
-    语义边界切镜算法（PDF 第2.2节核心实践）：
-    根据 TTS 句末停顿时间戳，将整段语音均匀切分到 clip_count 个镜头，
-    确保每个切镜点都精准落在完整一句/短语结束处，绝不在单词中间硬切！
+    语义边界快切算法（TikTok 15 秒黄金节奏）：
+    根据 TTS 短语/句末时间戳，将整段语音切分到 clip_count 个镜头，
+    确保切镜点落在短语停顿处，同时严控单镜上限 <= max_seg_sec，杜绝单个镜头拖沓重复！
     """
     if not cues or clip_count <= 0:
         return []
@@ -218,20 +222,22 @@ def compute_semantic_cut_durations(cues: list[tuple[float, float, str]], clip_co
     if clip_count == 1:
         return [round(total_dur, 2)]
 
-    # 优先选句末标点作为切点，不够时用短语结尾补齐
-    sentence_ends = [ed for _, ed, txt in cues if txt.strip().endswith((".", "!", "?"))]
+    # 优先使用短语/标点结尾作为切点，确保不会因为一整句太长而卡死在同一个镜头里
     all_ends = [ed for _, ed, _ in cues]
+    sentence_ends = [ed for _, ed, txt in cues if txt.strip().endswith((".", "!", "?", ","))]
     candidates = sentence_ends if len(sentence_ends) >= clip_count - 1 else all_ends
 
     cuts = [0.0]
     for i in range(1, clip_count):
         ideal = total_dur * (i / clip_count)
-        valid = [t for t in candidates if t > cuts[-1] + 0.8 and t < total_dur - 0.6]
+        lo = cuts[-1] + 1.2
+        hi = min(cuts[-1] + max_seg_sec, total_dur - 0.8)
+        valid = [t for t in candidates if lo <= t <= hi]
         if valid:
             best = min(valid, key=lambda t: abs(t - ideal))
             cuts.append(best)
         else:
-            cuts.append(ideal)
+            cuts.append(min(max(ideal, lo), total_dur - 0.6))
     cuts.append(total_dur)
 
     return [max(1.2, round(cuts[i + 1] - cuts[i], 2)) for i in range(clip_count)]

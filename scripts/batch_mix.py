@@ -18,6 +18,7 @@ import csv
 import hashlib
 import itertools
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -210,6 +211,29 @@ def _escape_ffmpeg_ass_path(path: Path) -> str:
     return s
 
 
+def _extract_source_take_num(filename: str) -> int | None:
+    """提取原片编号（如 IMG_0739 -> 739），用于避免同一条视频里拼入相邻连拍的雷同镜头"""
+    m = re.search(r"IMG_(\d+)", filename, re.IGNORECASE)
+    return int(m.group(1)) if m else None
+
+
+def _has_same_or_adjacent_take(clips: tuple[Path, ...] | list[Path]) -> bool:
+    """检查一组镜头里是否存在同源原片或相邻连拍编号（例如 IMG_0739 与 IMG_0740）"""
+    nums: list[int] = []
+    stems: set[str] = set()
+    for p in clips:
+        base = re.sub(r"_t\d+s$", "", p.stem)
+        if base in stems:
+            return True
+        stems.add(base)
+        n = _extract_source_take_num(p.name)
+        if n is not None:
+            if any(abs(n - prev) <= 1 for prev in nums):
+                return True
+            nums.append(n)
+    return False
+
+
 def build_unique_combos(
     product: str,
     count: int,
@@ -322,9 +346,11 @@ def build_unique_combos(
                         if batch_max_ov > max_overlap or recent_max_ov > max_overlap:
                             continue
 
+                        adj_penalty = 1 if _has_same_or_adjacent_take(combo) else 0
                         score = (
                             batch_max_ov,
                             recent_max_ov,
+                            adj_penalty,
                             sum(batch_clip_counts.get(x.name, 0) for x in combo),
                             sum(clip_counts.get(x.name, 0) for x in combo),
                             random.random(),
@@ -332,14 +358,14 @@ def build_unique_combos(
                         if best_score is None or score < best_score:
                             best_score = score
                             best_choice = (sig, combo, batch_max_ov, recent_max_ov)
-                            # 命中“零重叠 + 全新未用镜头”直接锁定，无需继续遍历
-                            if score[0] == 0 and score[1] == 0 and score[2] == 0 and score[3] == 0:
+                            # 命中“零重叠 + 无相邻连拍 + 全新未用镜头”直接锁定，无需继续遍历
+                            if score[:5] == (0, 0, 0, 0, 0):
                                 break
-                    if best_score is not None and best_score[:4] == (0, 0, 0, 0):
+                    if best_score is not None and best_score[:5] == (0, 0, 0, 0, 0):
                         break
-                if best_score is not None and best_score[:4] == (0, 0, 0, 0):
+                if best_score is not None and best_score[:5] == (0, 0, 0, 0, 0):
                     break
-            if best_score is not None and best_score[:4] == (0, 0, 0, 0):
+            if best_score is not None and best_score[:5] == (0, 0, 0, 0, 0):
                 break
 
         if best_choice is None:
@@ -536,13 +562,14 @@ def export_ffmpeg(
         use_native_hook_audio = bool(keep_hook_audio and hook_has_audio and len(item["clips"]) >= 2)
         effective_hook_text = hook_banner_override.strip() or item.get("hook_text", "")
 
-        # 自动生成英文 TTS 配音 + TikTok 安全区 ASS 字幕 + 语义边界切镜时长
+        # 自动生成英文 TTS 配音 + TikTok 安全区 ASS 字幕 + 15秒快切防循环分镜
         auto_vo_path: Path | None = None
         ass_path: Path | None = None
         semantic_cuts: list[float] = []
+        render_clips: list[Path] = list(item["clips"])
         if vo_script.strip() or burn_subtitles:
             try:
-                tts_clip_cnt = (len(item["clips"]) - 1) if use_native_hook_audio else len(item["clips"])
+                tts_clip_cnt = (len(render_clips) - 1) if use_native_hook_audio else len(render_clips)
                 auto_vo_path, ass_path, body_cuts = tts_subtitle.generate_vo_and_subtitles(
                     vo_script=vo_script.strip(),
                     hook_text=effective_hook_text,
@@ -552,9 +579,33 @@ def export_ffmpeg(
                     clip_count=tts_clip_cnt,
                     theme_idx=item.get("theme_idx", 0),
                     subtitle_offset=hook_dur if use_native_hook_audio else 0.0,
-                    hook_duration=min(hook_dur, 4.2) if use_native_hook_audio else 3.2,
+                    hook_duration=min(hook_dur, 3.8) if use_native_hook_audio else 3.2,
                 )
-                if use_native_hook_audio and len(body_cuts) == len(item["clips"]) - 1:
+                # 若任意一段实拍切分时长 > 3.6s，则自动从素材库补抽全新不相邻实拍镜头快切，彻底禁止原地循环！
+                if auto_vo_path and auto_vo_path.exists():
+                    vo_dur, _ = _probe_video_meta(auto_vo_path)
+                    desired_body_cnt = max(tts_clip_cnt, int(vo_dur // 3.0) + 1)
+                    if desired_body_cnt > tts_clip_cnt:
+                        prod_dir = ROOT_DIR / "assets" / item["product"]
+                        pool_extra = []
+                        for st in ("03_Product", "02_Pain", "04_CTA", "01_Hook"):
+                            pool_extra.extend(list_media(prod_dir / st, VIDEO_EXTS))
+                        random.shuffle(pool_extra)
+                        for extra_clip in pool_extra:
+                            if len(render_clips) >= (desired_body_cnt + (1 if use_native_hook_audio else 0)):
+                                break
+                            if any(extra_clip.name == rc.name for rc in render_clips):
+                                continue
+                            if _has_same_or_adjacent_take(render_clips + [extra_clip]):
+                                continue
+                            render_clips.append(extra_clip)
+                        new_body_cnt = (len(render_clips) - 1) if use_native_hook_audio else len(render_clips)
+                        if new_body_cnt != tts_clip_cnt:
+                            # 按新的快切镜头数重算语义切点，确保每段实拍严格在 2.0~3.5 秒内绝不循环
+                            step_sec = round(vo_dur / new_body_cnt, 2)
+                            body_cuts = [max(1.5, step_sec) for _ in range(new_body_cnt)]
+
+                if use_native_hook_audio and len(body_cuts) == len(render_clips) - 1:
                     semantic_cuts = [round(hook_dur, 2)] + body_cuts
                 else:
                     semantic_cuts = body_cuts
@@ -564,19 +615,22 @@ def export_ffmpeg(
         inputs = []
         filter_parts = []
         concat_streams = []
-        for idx, clip in enumerate(item["clips"]):
+        for idx, clip in enumerate(render_clips):
+            clip_real_dur, _ = _probe_video_meta(clip)
             if idx == 0 and use_native_hook_audio:
                 # AI 原生音画钩子保持 1.0x 原速，绝不破坏口型同步
                 inputs.extend(["-t", f"{hook_dur:.2f}", "-i", str(clip)])
                 speed_expr = "setpts=PTS-STARTPTS"
                 cur_zoom = 1.0
-            elif len(semantic_cuts) == len(item["clips"]):
-                target_sec = semantic_cuts[idx]
-                inputs.extend(["-stream_loop", "-1", "-t", f"{target_sec:.2f}", "-i", str(clip)])
+            elif len(semantic_cuts) == len(render_clips):
+                # 严禁 -stream_loop -1 导致画面重复循环！每段实拍最多只播 1 遍，严控在真实片长内
+                target_sec = min(semantic_cuts[idx], max(1.2, clip_real_dur - 0.1))
+                inputs.extend(["-t", f"{target_sec:.2f}", "-i", str(clip)])
                 speed_expr = "setpts=PTS-STARTPTS"
                 cur_zoom = zoom
             else:
-                inputs.extend(["-i", str(clip)])
+                target_sec = min(3.2, max(1.2, clip_real_dur - 0.1))
+                inputs.extend(["-t", f"{target_sec:.2f}", "-i", str(clip)])
                 speed_expr = f"setpts=PTS/{speed}"
                 cur_zoom = zoom
 
@@ -591,7 +645,7 @@ def export_ffmpeg(
             )
             concat_streams.append(f"[v{idx}]")
 
-        n = len(item["clips"])
+        n = len(render_clips)
         if burn_subtitles and ass_path and ass_path.exists():
             escaped_ass = _escape_ffmpeg_ass_path(ass_path)
             filter_parts.append(f"{''.join(concat_streams)}concat=n={n}:v=1:a=0[vcat]")
@@ -634,11 +688,11 @@ def export_ffmpeg(
         ])
 
         hook_tag = "AI独占钩子" if item.get("is_ai_hook") else "实拍钩子"
-        clip_names = " -> ".join(c.name for c in item["clips"])
+        clip_names = " -> ".join(c.name for c in render_clips)
         print(
-            f"⚙️ 正在渲染：{out_path.name}（{hook_tag} | 字幕配色#{item.get('theme_idx', 0)} | "
+            f"⚙️ 正在渲染：{out_path.name}（{hook_tag} | 共{len(render_clips)}段快切不循环 | 字幕配色#{item.get('theme_idx', 0)} | "
             f"重叠度: 本批={item.get('overlap_batch', 0)}/近历史={item.get('overlap_recent', 0)}）\n"
-            f"   🎞️ 4段镜头：{clip_names}"
+            f"   🎞️ 镜头清单：{clip_names}"
         )
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode != 0:
