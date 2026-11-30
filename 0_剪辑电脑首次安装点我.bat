@@ -12,7 +12,7 @@ if not exist "%PY%" (
   )
 )
 if not exist "%PY%" (
-  echo [1/3] Installing Python 3.12 via winget, please wait...
+  echo [1/4] Installing Python 3.12 via winget, please wait...
   winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements --silent
   set "PY=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
 )
@@ -21,13 +21,19 @@ if not exist "%PY%" (
   pause
   exit /b 1
 )
-echo [2/3] Installing pyJianYingDraft, edge-tts, pillow, openpyxl...
-"%PY%" -m pip install -U pip pyJianYingDraft edge-tts pillow openpyxl
-echo [3/3] Initializing TASTAKE assets folders...
+echo [2/4] Checking FFmpeg...
+where ffmpeg >nul 2>nul || (
+  echo Installing FFmpeg via winget, please wait...
+  winget install -e --id Gyan.FFmpeg --accept-package-agreements --accept-source-agreements --silent
+)
+echo [3/4] Installing Python packages (pyJianYingDraft, edge-tts, pillow, openpyxl, numpy, httpx)...
+"%PY%" -m pip install -U pip pyJianYingDraft edge-tts pillow openpyxl numpy httpx
+echo [4/4] Initializing TASTAKE assets folders...
 cd /d "%~dp0"
 "%PY%" -X utf8 "%~dp0scripts\batch_mix.py" --init
 echo.
 echo ========================================================
-echo   DONE! Now you can double-click tools 1 / 2 / 4 directly.
+echo   DONE! Please reopen terminal/window if FFmpeg was just installed.
+echo   Now you can double-click tools 1 / 2 / 4 / 5 / 6 directly.
 echo ========================================================
 pause
