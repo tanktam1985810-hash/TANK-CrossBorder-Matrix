@@ -132,6 +132,37 @@ def generate_ai_hook(
     reference_image_urls = reference_image_urls or []
     provider = provider.lower().strip()
 
+    # 优先走 Kie.ai 统一网关（只要配置了 KIE_API_KEY 且不是显式 mock，自动用 Seedance 2.0 / MAGI-2 生成并入库 01_AI_Hook）
+    kie_key = os.getenv("KIE_API_KEY", "").strip()
+    if kie_key and provider in {"kie", "magi2", "seedance"}:
+        consume_daily_quota("ai_hooks", amount=1, is_mock=False)
+        import sys
+        sys.path.insert(0, str(ROOT_DIR / "scripts"))
+        import kie_ai_hook  # noqa: E402
+
+        model_override = ""
+        if provider == "seedance":
+            model_override = os.getenv("KIE_SEEDANCE_MODEL", "bytedance/seedance-2")
+        elif provider == "magi2":
+            model_override = os.getenv("KIE_MAGI2_MODEL", "")
+        res = kie_ai_hook.generate_kie_hook(
+            product=product,
+            prompt=prompt,
+            ref_urls=reference_image_urls,
+            model=model_override,
+            duration=duration_sec,
+            aspect_ratio="9:16",
+            generate_audio=True,
+        )
+        return {
+            "mode": "live",
+            "provider": f"kie:{res['model']}",
+            "status": "ready",
+            "saved_path": res["saved_path"],
+            "clip_name": res["clip_name"],
+            "message": f"已通过 Kie.ai ({res['model']}) 生成真实 AI 开头钩子并自动存入 assets/{product}/01_AI_Hook/{res['clip_name']}（独占消耗，绝不复用）。",
+        }
+
     if provider == "magi2":
         base_url = os.getenv("MAGI2_API_BASE_URL", "").strip()
         api_key = os.getenv("MAGI2_API_KEY", "").strip()

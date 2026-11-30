@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""
+TASTAKE Kie.ai 视频生成适配器 (支持 MAGI-2 参考图锁定产品 + 原生同步人声/环境音)
+一键完成：
+  1. 合规防火墙预检（拦截违规词，避免花冤枉钱）
+  2. 上传本地真实产品包装图至 Kie.ai File Upload API，获取公网参考图 URL
+  3. 调用 Kie.ai createTask (默认 magi-2/reference-to-video, 9:16 竖屏, 原生音画)
+  4. 自动轮询 recordInfo 直至成片就绪，下载 MP4 直接入库 assets/<product>/01_AI_Hook/
+
+用法示例：
+  python scripts/kie_ai_hook.py --product krill_oil --ref-image "assets/carousel_buckets/krill_oil/01_clean_product/REAL_box_wellness.png" --prompt "..." --duration 5
+"""
+
+import argparse
+import json
+import os
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+import httpx
+from dotenv import load_dotenv
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+ROOT_DIR = SCRIPT_DIR.parent
+sys.path.insert(0, str(SCRIPT_DIR))
+import compliance_checker  # noqa: E402
+
+load_dotenv(ROOT_DIR / ".env")
+
+KIE_JOBS_BASE = os.getenv("KIE_API_BASE_URL", "https://api.kie.ai/api/v1/jobs").rstrip("/")
+KIE_UPLOAD_URL = os.getenv("KIE_UPLOAD_URL", "https://kieai.redpandaai.co/api/file-stream-upload")
+
+
+def _get_api_key() -> str:
+    key = os.getenv("KIE_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("未检测到 KIE_API_KEY！请在项目根目录 .env 中配置 KIE_API_KEY=你的密钥。")
+    return key
+
+
+def upload_reference_image(image_path: Path, api_key: str) -> str:
+    """上传本地产品参考图到 Kie.ai 临时图床，返回可直接供视频模型使用的 downloadUrl"""
+    if not image_path.exists():
+        raise FileNotFoundError(f"参考图不存在：{image_path}")
+
+    headers = {"Authorization": f"Bearer {api_key}"}
+    mime = "image/png" if image_path.suffix.lower() == ".png" else "image/jpeg"
+    with image_path.open("rb") as f:
+        files = {"file": (image_path.name, f, mime)}
+        data = {"uploadPath": "tastake/product-refs", "fileName": image_path.name}
+        with httpx.Client(timeout=60.0) as client:
+            resp = client.post(KIE_UPLOAD_URL, headers=headers, files=files, data=data)
+            resp.raise_for_status()
+            body = resp.json()
+
+    # 兼容 Kie.ai 返回结构：data.downloadUrl / data.fileUrl / downloadUrl
+    d = body.get("data") if isinstance(body.get("data"), dict) else body
+    url = d.get("downloadUrl") or d.get("fileUrl") or d.get("url")
+    if not url:
+        raise RuntimeError(f"上传参考图未返回 downloadUrl：{body}")
+    return str(url)
+
+
+def _extract_video_urls(task_info: dict) -> list[str]:
+    urls: list[str] = []
+    if isinstance(task_info.get("resultUrls"), list):
+        urls.extend([u for u in task_info["resultUrls"] if isinstance(u, str)])
+    rj = task_info.get("resultJson")
+    if isinstance(rj, str) and rj.strip():
+        try:
+            parsed = json.loads(rj)
+            if isinstance(parsed, dict):
+                for key in ("resultUrls", "videoUrls", "urls", "videos"):
+                    val = parsed.get(key)
+                    if isinstance(val, list):
+                        urls.extend([u for u in val if isinstance(u, str)])
+                for key in ("videoUrl", "url"):
+                    val = parsed.get(key)
+                    if isinstance(val, str):
+                        urls.append(val)
+        except Exception:
+            pass
+    elif isinstance(rj, dict):
+        for key in ("resultUrls", "videoUrls", "urls"):
+            val = rj.get(key)
+            if isinstance(val, list):
+                urls.extend([u for u in val if isinstance(u, str)])
+    return list(dict.fromkeys(urls))
+
+
+def generate_kie_hook(
+    product: str,
+    prompt: str,
+    ref_images: list[Path] | None = None,
+    ref_urls: list[str] | None = None,
+    model: str = "",
+    duration: int = 5,
+    aspect_ratio: str = "9:16",
+    generate_audio: bool = True,
+    poll_interval: int = 8,
+    timeout_sec: int = 420,
+) -> dict:
+    # 1. 合规防火墙拦截
+    findings = compliance_checker.check_text(prompt)
+    fatal = [f for f in findings if "致命" in f["level"]]
+    if fatal:
+        raise ValueError(f"AI 提示词命中美区合规红线：{fatal[0]['matched']} -> {fatal[0]['reason']}")
+
+    api_key = _get_api_key()
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+
+    uploaded_urls = list(ref_urls or [])
+    for img_path in (ref_images or []):
+        print(f"📤 正在上传真实产品参考图至 Kie.ai：{img_path.name} ...")
+        u = upload_reference_image(img_path, api_key)
+        print(f"✅ 参考图上传成功：{u}")
+        uploaded_urls.append(u)
+
+    chosen_model = model.strip() or os.getenv("KIE_DEFAULT_MODEL", "bytedance/seedance-2")
+    if model.strip():
+        candidate_models = [chosen_model]
+    else:
+        # 优先支持“真实产品包装参考图锁定 + 原生音画”的模型，自动容错回退
+        candidate_models = [
+            "bytedance/seedance-2",
+            "bytedance/seedance-2-5",
+            "magi-2/reference-to-video",
+            "kling-3.0/video",
+        ]
+
+    def _build_payload(m: str) -> dict:
+        if "seedance" in m:
+            inp: dict = {
+                "prompt": prompt,
+                "aspect_ratio": aspect_ratio,
+                "duration": int(duration),
+                "resolution": "720p",
+                "generate_audio": bool(generate_audio),
+            }
+            if uploaded_urls:
+                inp["reference_image_urls"] = uploaded_urls
+            return {"model": m, "input": inp}
+        if "magi-2" in m:
+            inp = {
+                "prompt": prompt,
+                "aspect_ratio": aspect_ratio,
+                "duration": int(duration),
+                "generate_audio": bool(generate_audio),
+            }
+            if uploaded_urls:
+                if "image-to-video" in m:
+                    inp["first_frame_url"] = uploaded_urls[0]
+                else:
+                    inp["reference_image_urls"] = uploaded_urls
+            return {"model": m, "input": inp}
+        # Kling 3.0 / 其他通用视频模型（注意 Kling 的 image_urls 是首帧，纯场景脚本不传裁剪盒图做首帧）
+        return {
+            "model": m,
+            "input": {
+                "prompt": prompt,
+                "aspect_ratio": aspect_ratio,
+                "duration": str(int(duration)),
+                "sound": bool(generate_audio),
+                "mode": "pro",
+                "multi_shots": False,
+            },
+        }
+
+    create_data = {}
+    used_model = ""
+    with httpx.Client(timeout=60.0) as client:
+        for m in candidate_models:
+            payload = _build_payload(m)
+            print(f"🚀 正在向 Kie.ai 提交任务（模型={m}, 时长={duration}s, 比例={aspect_ratio}, 原生音频={generate_audio}）...", flush=True)
+            resp = client.post(f"{KIE_JOBS_BASE}/createTask", headers=headers, json=payload)
+            resp.raise_for_status()
+            create_data = resp.json()
+            if create_data.get("code") == 200 and (create_data.get("data") or {}).get("taskId"):
+                used_model = m
+                break
+            print(f"⚠️ 模型 [{m}] 暂不可用或返回异常：{create_data}，尝试下一个备用模型...", flush=True)
+
+    if not used_model:
+        raise RuntimeError(f"Kie.ai 所有候选模型均创建失败：{create_data}")
+    chosen_model = used_model
+
+    task_id = create_data["data"]["taskId"]
+    print(f"🎫 任务已受理！Task ID: {task_id}，正在轮询等待生成...")
+
+    start_ts = time.time()
+    task_info: dict = {}
+    with httpx.Client(timeout=60.0) as client:
+        while time.time() - start_ts < timeout_sec:
+            r = client.get(f"{KIE_JOBS_BASE}/recordInfo", headers=headers, params={"taskId": task_id})
+            r.raise_for_status()
+            rd = r.json()
+            if rd.get("code") != 200:
+                print(f"⚠️ 轮询返回异常：{rd}")
+                time.sleep(poll_interval)
+                continue
+            task_info = rd.get("data") or {}
+            state = (task_info.get("state") or "").lower()
+            elapsed = int(time.time() - start_ts)
+            print(f"⏳ [{elapsed:03d}s] 当前状态: {state}", flush=True)
+            if state == "success":
+                break
+            if state in {"fail", "failed", "error"}:
+                raise RuntimeError(f"Kie.ai 视频生成失败：{task_info.get('failMsg') or task_info.get('failReason') or task_info}")
+            time.sleep(poll_interval)
+        else:
+            raise TimeoutError(f"等待 Kie.ai 生成超时（>{timeout_sec}s），Task ID: {task_id}")
+
+    video_urls = _extract_video_urls(task_info)
+    if not video_urls:
+        raise RuntimeError(f"任务显示成功但未找到视频 URL：{task_info}")
+
+    video_url = video_urls[0]
+    hook_dir = ROOT_DIR / "assets" / product / "01_AI_Hook"
+    hook_dir.mkdir(parents=True, exist_ok=True)
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    model_slug = chosen_model.replace("/", "_").replace("-", "")[:14]
+    out_mp4 = hook_dir / f"AIHOOK_kie_{model_slug}_{ts}.mp4"
+
+    print(f"⬇️ 正在下载 AI 开头钩子视频：{video_url}")
+    with httpx.Client(timeout=120.0, follow_redirects=True) as client:
+        vr = client.get(video_url)
+        vr.raise_for_status()
+        out_mp4.write_bytes(vr.content)
+
+    print(f"🎉 AI 开头钩子已入库独占池：{out_mp4}（大小 {out_mp4.stat().st_size / 1024 / 1024:.2f} MB）")
+    return {
+        "task_id": task_id,
+        "model": chosen_model,
+        "video_url": video_url,
+        "saved_path": str(out_mp4),
+        "clip_name": out_mp4.name,
+        "reference_urls": uploaded_urls,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="TASTAKE Kie.ai AI 开头钩子视频生成器")
+    parser.add_argument("--product", choices=["krill_oil", "focus_pouch", "sleep_gummies"], required=True)
+    parser.add_argument("--prompt", required=True, help="英文视频提示词（必须合规）")
+    parser.add_argument("--ref-image", action="append", default=[], help="本地产品参考图路径（可传多张）")
+    parser.add_argument("--model", default="", help="Kie.ai 模型名，默认 magi-2/reference-to-video")
+    parser.add_argument("--duration", type=int, default=5, help="视频时长（秒，MAGI-2 支持 4-30，建议 5）")
+    parser.add_argument("--aspect-ratio", default="9:16", help="画面比例（默认 9:16 竖屏）")
+    parser.add_argument("--no-audio", action="store_true", help="关闭原生音频生成")
+    args = parser.parse_args()
+
+    generate_kie_hook(
+        product=args.product,
+        prompt=args.prompt,
+        ref_images=[Path(p) for p in args.ref_image],
+        model=args.model,
+        duration=args.duration,
+        aspect_ratio=args.aspect_ratio,
+        generate_audio=not args.no_audio,
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -476,11 +476,37 @@ def export_jianying_or_capcut(combos: list[dict], engine: str, draft_dir: str):
         print(f"🎬 已生成草稿：{draft_name}（总时长约 {cursor_us / 1_000_000:.1f}s，Hook: {item['clips'][0].name}）")
 
 
+def _probe_video_meta(clip_path: Path) -> tuple[float, bool]:
+    """探测视频时长（秒）及是否含音轨（用于无缝保留 AI 钩子原生口播与环境音）"""
+    dur = 4.5
+    has_audio = False
+    if not shutil.which("ffprobe"):
+        return dur, has_audio
+    r_dur = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=noprint_wrappers=1:nokey=1", str(clip_path)],
+        capture_output=True, text=True,
+    )
+    try:
+        dur = max(1.0, float(r_dur.stdout.strip()))
+    except Exception:
+        pass
+    r_aud = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a:0",
+         "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(clip_path)],
+        capture_output=True, text=True,
+    )
+    has_audio = "audio" in (r_aud.stdout or "").lower()
+    return dur, has_audio
+
+
 def export_ffmpeg(
     combos: list[dict],
     vo_script: str = "",
     tts_voice: str = "en-US-AriaNeural",
     burn_subtitles: bool = True,
+    keep_hook_audio: bool = False,
+    hook_banner_override: str = "",
 ):
     """直接用 FFmpeg 批量拼装并加入微弱防查重扰动 + 自动英文配音(TTS) + 自动烧录 TikTok 安全区字幕，输出 1080x1920 MP4"""
     if not shutil.which("ffmpeg"):
@@ -505,21 +531,33 @@ def export_ffmpeg(
         saturation = round(random.uniform(0.98, 1.05), 3)
         zoom = round(random.uniform(1.02, 1.06), 3)
 
+        # 若开启 keep_hook_audio 且第 1 段钩子自带原生音轨，则完整保留 AI 素人原声，再从第 2 段切入 TTS 产品介绍！
+        hook_dur, hook_has_audio = _probe_video_meta(item["clips"][0])
+        use_native_hook_audio = bool(keep_hook_audio and hook_has_audio and len(item["clips"]) >= 2)
+        effective_hook_text = hook_banner_override.strip() or item.get("hook_text", "")
+
         # 自动生成英文 TTS 配音 + TikTok 安全区 ASS 字幕 + 语义边界切镜时长
         auto_vo_path: Path | None = None
         ass_path: Path | None = None
         semantic_cuts: list[float] = []
         if vo_script.strip() or burn_subtitles:
             try:
-                auto_vo_path, ass_path, semantic_cuts = tts_subtitle.generate_vo_and_subtitles(
+                tts_clip_cnt = (len(item["clips"]) - 1) if use_native_hook_audio else len(item["clips"])
+                auto_vo_path, ass_path, body_cuts = tts_subtitle.generate_vo_and_subtitles(
                     vo_script=vo_script.strip(),
-                    hook_text=item.get("hook_text", ""),
+                    hook_text=effective_hook_text,
                     out_dir=tmp_dir,
                     stem=item["video_id"],
                     voice=tts_voice,
-                    clip_count=len(item["clips"]),
+                    clip_count=tts_clip_cnt,
                     theme_idx=item.get("theme_idx", 0),
+                    subtitle_offset=hook_dur if use_native_hook_audio else 0.0,
+                    hook_duration=min(hook_dur, 4.2) if use_native_hook_audio else 3.2,
                 )
+                if use_native_hook_audio and len(body_cuts) == len(item["clips"]) - 1:
+                    semantic_cuts = [round(hook_dur, 2)] + body_cuts
+                else:
+                    semantic_cuts = body_cuts
             except Exception as exc:
                 print(f"⚠️ TTS/字幕生成回退（将继续渲染画面）：{exc}")
 
@@ -527,20 +565,28 @@ def export_ffmpeg(
         filter_parts = []
         concat_streams = []
         for idx, clip in enumerate(item["clips"]):
-            # 若有语义切镜时长，则循环补足或精准截断至该句说完的语义边界，避免话说到一半硬切镜头！
-            if len(semantic_cuts) == len(item["clips"]):
+            if idx == 0 and use_native_hook_audio:
+                # AI 原生音画钩子保持 1.0x 原速，绝不破坏口型同步
+                inputs.extend(["-t", f"{hook_dur:.2f}", "-i", str(clip)])
+                speed_expr = "setpts=PTS-STARTPTS"
+                cur_zoom = 1.0
+            elif len(semantic_cuts) == len(item["clips"]):
                 target_sec = semantic_cuts[idx]
                 inputs.extend(["-stream_loop", "-1", "-t", f"{target_sec:.2f}", "-i", str(clip)])
                 speed_expr = "setpts=PTS-STARTPTS"
+                cur_zoom = zoom
             else:
                 inputs.extend(["-i", str(clip)])
                 speed_expr = f"setpts=PTS/{speed}"
-            w_zoom = int(1080 * zoom)
-            h_zoom = int(1920 * zoom)
+                cur_zoom = zoom
+
+            w_zoom = int(1080 * cur_zoom)
+            h_zoom = int(1920 * cur_zoom)
+            eq_part = "" if (idx == 0 and use_native_hook_audio) else f"eq=brightness={brightness}:saturation={saturation},"
             filter_parts.append(
                 f"[{idx}:v]scale={w_zoom}:{h_zoom}:force_original_aspect_ratio=increase,"
                 f"crop=1080:1920,setsar=1,fps=30,"
-                f"eq=brightness={brightness}:saturation={saturation},"
+                f"{eq_part}"
                 f"{speed_expr}[v{idx}]"
             )
             concat_streams.append(f"[v{idx}]")
@@ -556,7 +602,20 @@ def export_ffmpeg(
         cmd = ["ffmpeg", "-y", *inputs]
         audio_map = []
         chosen_vo = auto_vo_path or item.get("vo")
-        if chosen_vo and Path(chosen_vo).exists():
+        if use_native_hook_audio and chosen_vo and Path(chosen_vo).exists():
+            vo_idx = n
+            cmd.extend(["-i", str(chosen_vo)])
+            filter_parts.append(
+                f"[0:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:{hook_dur:.2f},asetpts=PTS-STARTPTS[ahook]"
+            )
+            filter_parts.append(
+                f"[{vo_idx}:a]aresample=44100,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS[avo]"
+            )
+            filter_parts.append("[ahook][avo]concat=n=2:v=0:a=1[aout]")
+            audio_map = ["-map", "[aout]", "-c:a", "aac", "-shortest"]
+        elif use_native_hook_audio:
+            audio_map = ["-map", "0:a", "-c:a", "aac", "-shortest"]
+        elif chosen_vo and Path(chosen_vo).exists():
             vo_idx = n
             cmd.extend(["-i", str(chosen_vo)])
             audio_map = ["-map", f"{vo_idx}:a", "-c:a", "aac", "-shortest"]
@@ -599,6 +658,8 @@ def main():
     parser.add_argument("--vo-script", default="", help="可选：英文口播稿，FFmpeg 模式自动生成美式 TTS 配音并烧录同步字幕")
     parser.add_argument("--tts-voice", default="en-US-AriaNeural", help="英文配音音色（默认 en-US-AriaNeural，可选 female_energetic/female_warm/male_punchy/male_calm/elevenlabs）")
     parser.add_argument("--no-subtitles", action="store_true", help="关闭 FFmpeg 模式自动烧录 TikTok 风格字幕")
+    parser.add_argument("--keep-hook-audio", action="store_true", help="保留第 1 段 AI 钩子原生人声与环境音，从第 2 段实拍无缝切入英文 TTS 产品介绍")
+    parser.add_argument("--hook-banner", default="", help="可选：自定义前 3~4 秒顶部英文大字报标题")
     parser.add_argument("--max-overlap", type=int, default=1, help="强防同质化阈值：与同批次及最近6条视频最多允许重叠的片段数（默认 1，填 0 为绝对零重叠）")
     parser.add_argument("--strict-zero-overlap", action="store_true", help="开启最高级别防同质化（等价于 --max-overlap 0，每条视频 4 段镜头完全不同）")
     parser.add_argument("--no-ai-hook", action="store_true", help="不使用 01_AI_Hook 独占池，仅从 01_Hook 实拍库抽取开头")
@@ -658,6 +719,8 @@ def main():
             vo_script=args.vo_script,
             tts_voice=args.tts_voice,
             burn_subtitles=not args.no_subtitles,
+            keep_hook_audio=args.keep_hook_audio,
+            hook_banner_override=args.hook_banner,
         )
 
     # 写入本次排期表 & 永久防重库

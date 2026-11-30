@@ -245,17 +245,20 @@ def generate_vo_and_subtitles(
     voice: str = "en-US-AriaNeural",
     clip_count: int = 4,
     theme_idx: int = 0,
+    subtitle_offset: float = 0.0,
+    hook_duration: float = 3.2,
 ) -> tuple[Path | None, Path, list[float]]:
     """
     一步生成英文配音 MP3 + TikTok 风格 ASS 字幕文件 + 语义边界切镜时长列表。
     - 若 vo_script 为空，则只生成含前 3.2s HookBanner 的 ASS 字幕，音频返回 None。
+    - 若传入 subtitle_offset > 0（用于保留前段 AI 钩子原生人声），所有口播字幕时间轴会自动顺延。
     - 优先检查 ElevenLabs Key（若显式配置），否则默认使用免费 edge-tts。
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     out_ass = out_dir / f"{stem}.ass"
 
     if not vo_script.strip():
-        build_tiktok_ass(out_ass, hook_text=hook_text, subtitle_cues=[], theme_idx=theme_idx)
+        build_tiktok_ass(out_ass, hook_text=hook_text, subtitle_cues=[], hook_duration=hook_duration, theme_idx=theme_idx)
         return None, out_ass, []
 
     out_mp3 = out_dir / f"{stem}_vo.mp3"
@@ -267,6 +270,7 @@ def generate_vo_and_subtitles(
     else:
         cues = asyncio.run(_run_edge_tts(vo_script, voice, out_mp3))
 
-    build_tiktok_ass(out_ass, hook_text=hook_text, subtitle_cues=cues, theme_idx=theme_idx)
     cut_durations = compute_semantic_cut_durations(cues, clip_count=clip_count)
+    shifted_cues = [(st + subtitle_offset, ed + subtitle_offset, txt) for st, ed, txt in cues] if subtitle_offset > 0 else cues
+    build_tiktok_ass(out_ass, hook_text=hook_text, subtitle_cues=shifted_cues, hook_duration=hook_duration, theme_idx=theme_idx)
     return out_mp3, out_ass, cut_durations
