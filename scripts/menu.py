@@ -51,12 +51,20 @@ def main():
         return
     engine_code, engine_label = ENGINE_MAP[e_choice]
 
+    print("\n【第 4 步】请选择防同质化强度：")
+    print("  0 = 严格零重叠（推荐！每条视频 4 段镜头完全不同，优先独占消耗 AI 钩子）")
+    print("  1 = 平衡防重（最多允许复用 1 段辅助镜头，适合素材还不够多时）")
+    ov_choice = input("\n请输入数字 (0/1，默认 0): ").strip() or "0"
+    if ov_choice not in {"0", "1"}:
+        ov_choice = "0"
+
     cmd = [
         sys.executable, "-X", "utf8",
         str(SCRIPT_DIR / "batch_mix.py"),
         "--product", product_code,
         "--count", cnt_raw,
         "--engine", engine_code,
+        "--max-overlap", ov_choice,
     ]
 
     if engine_code == "jianying":

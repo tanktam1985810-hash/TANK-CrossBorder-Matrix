@@ -86,8 +86,8 @@ def consume_daily_quota(kind: str, amount: int = 1, is_mock: bool = False) -> di
 
 
 def _generate_mock_hook_mp4(product: str, provider: str, duration_sec: int, prompt: str) -> Path:
-    """Mock 模式下用 FFmpeg 生成一段真实的 4 秒 1080x1920 竖屏占位 AI 钩子，直接写入 01_Hook 目录"""
-    hook_dir = ROOT_DIR / "assets" / product / "01_Hook"
+    """Mock 模式下用 FFmpeg 生成一段真实的 4 秒 1080x1920 竖屏占位 AI 钩子，直接写入 01_AI_Hook 独占库"""
+    hook_dir = ROOT_DIR / "assets" / product / "01_AI_Hook"
     hook_dir.mkdir(parents=True, exist_ok=True)
 
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -196,7 +196,8 @@ def generate_ai_hook(
         "clip_name": clip_path.name,
         "message": (
             f"当前未配置 {provider.upper()} 真实 API Key，已自动以 Mock 模式生成 {duration_sec}s 竖屏占位 AI 钩子并入库到 "
-            f"assets/{product}/01_Hook/{clip_path.name}。后续在 .env 填入真实 Key 后将自动切换为真实 AI 生成。"
+            f"assets/{product}/01_AI_Hook/{clip_path.name}（每条 AI 钩子仅独占消耗 1 次，绝不重复）。"
+            f"后续在 .env 填入真实 Key 后将自动切换为真实 AI 生成。"
         ),
     }
 

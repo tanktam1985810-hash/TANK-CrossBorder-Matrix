@@ -32,6 +32,7 @@ import compliance_checker  # noqa: E402
 import tts_subtitle  # noqa: E402
 
 PRODUCTS = ["krill_oil", "focus_pouch", "sleep_gummies"]
+AI_HOOK_DIR = "01_AI_Hook"
 STAGES = ["01_Hook", "02_Pain", "03_Product", "04_CTA"]
 AUDIO_DIRS = ["05_VO", "06_BGM"]
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".mkv"}
@@ -63,10 +64,10 @@ DEFAULT_HOOKS = {
 
 
 def init_workspace():
-    """初始化 TASTAKE 标准 4 段式模块化素材目录结构"""
+    """初始化 TASTAKE 标准 4 段式模块化素材目录结构（含 AI 钩子独占库 01_AI_Hook）"""
     assets_root = ROOT_DIR / "assets"
     for product in PRODUCTS:
-        for sub in STAGES + AUDIO_DIRS:
+        for sub in [AI_HOOK_DIR] + STAGES + AUDIO_DIRS:
             (assets_root / product / sub).mkdir(parents=True, exist_ok=True)
         hooks_file = assets_root / product / "hooks.txt"
         if not hooks_file.exists():
@@ -75,9 +76,10 @@ def init_workspace():
     (ROOT_DIR / "output").mkdir(parents=True, exist_ok=True)
     (ROOT_DIR / "logs").mkdir(parents=True, exist_ok=True)
     print(f"✅ 已完成素材库目录初始化：{assets_root}")
-    print("请将实拍/采购的素材分别放入：")
+    print("请将实拍/AI 素材分别放入：")
     for product in PRODUCTS:
-        print(f"  - assets/{product}/01_Hook ~ 04_CTA（视频片段）, 05_VO（配音）, 06_BGM（背景音乐）")
+        print(f"  - assets/{product}/01_AI_Hook（AI 专属开头钩子，每条仅用 1 次绝不重复）")
+        print(f"  - assets/{product}/01_Hook ~ 04_CTA（实拍分段）, 05_VO（配音）, 06_BGM（背景音乐）")
 
 
 def list_media(folder: Path, exts: set[str]) -> list[Path]:
@@ -90,7 +92,7 @@ def load_hooks(product_dir: Path) -> list[str]:
     hooks_file = product_dir / "hooks.txt"
     if not hooks_file.exists():
         return [""]
-    lines = [line.strip() for line in hooks_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    lines = [line.strip() for line in hooks_file.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
     safe_lines = []
     for line in lines:
         findings = compliance_checker.check_text(line)
@@ -112,6 +114,50 @@ def load_used_signatures(log_file: Path) -> set[str]:
             if row.get("signature"):
                 used.add(row["signature"])
     return used
+
+
+def load_usage_history(log_file: Path, product: str, recent_window: int = 6) -> dict:
+    """加载历史去重记录：全量组合签名 + 单片段使用频次 + 已消耗 AI 钩子 + 最近 N 条画面集合"""
+    history = {
+        "used_sigs": set(),
+        "clip_counts": {},
+        "used_hooks_ever": set(),
+        "recent_clip_sets": [],
+        "product_total": 0,
+    }
+    if not log_file.exists():
+        return history
+
+    product_rows: list[dict] = []
+    with log_file.open("r", encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            if row.get("signature"):
+                history["used_sigs"].add(row["signature"])
+            if row.get("product") == product:
+                product_rows.append(row)
+
+    history["product_total"] = len(product_rows)
+    for row in product_rows:
+        hk = (row.get("hook_clip") or "").strip()
+        if hk:
+            history["used_hooks_ever"].add(hk)
+        for col in ("hook_clip", "pain_clip", "product_clip", "cta_clip"):
+            name = (row.get(col) or "").strip()
+            if name:
+                history["clip_counts"][name] = history["clip_counts"].get(name, 0) + 1
+
+    if recent_window > 0:
+        for row in product_rows[-recent_window:]:
+            clip_set = {
+                (row.get(col) or "").strip()
+                for col in ("hook_clip", "pain_clip", "product_clip", "cta_clip")
+                if (row.get(col) or "").strip()
+            }
+            if clip_set:
+                history["recent_clip_sets"].append(clip_set)
+
+    return history
 
 
 def append_used_log(log_file: Path, records: list[dict]):
@@ -169,8 +215,16 @@ def build_unique_combos(
     count: int,
     seed: int | None = None,
     demo_if_empty: bool = False,
+    max_overlap: int = 1,
+    prefer_ai_hook: bool = True,
+    recent_window: int = 6,
 ) -> list[dict]:
-    """基于 4 段素材笛卡尔积生成互不重复（且与历史不撞车）的混剪组合"""
+    """
+    强防同质化混剪组合引擎 v2.0：
+      1. 优先独占消耗 assets/<product>/01_AI_Hook/ 里的 AI 开头钩子（每条仅用 1 次，永不复用）；
+      2. 自动统计全量历史频次，始终优先抽取“从未用过 / 使用次数最少”的实拍镜头；
+      3. 强约束 --max-overlap（默认 <=1，严格模式 =0），保证同批次及最近 N 条视频画面不撞车！
+    """
     if seed is not None:
         random.seed(seed)
 
@@ -178,9 +232,25 @@ def build_unique_combos(
         ensure_demo_assets_if_empty(product)
 
     product_dir = ROOT_DIR / "assets" / product
-    stage_files = {}
+    log_file = ROOT_DIR / "logs" / "used_combos.csv"
+    history = load_usage_history(log_file, product, recent_window=recent_window)
+    used_sigs: set[str] = history["used_sigs"]
+    clip_counts: dict[str, int] = dict(history["clip_counts"])
+    used_hooks_ever: set[str] = history["used_hooks_ever"]
+    recent_clip_sets: list[set[str]] = list(history["recent_clip_sets"])
+    product_total: int = history["product_total"]
+
+    ai_hook_dir = product_dir / AI_HOOK_DIR
+    all_ai_hooks = list_media(ai_hook_dir, VIDEO_EXTS) if prefer_ai_hook else []
+    unused_ai_hooks = [p for p in all_ai_hooks if p.name not in used_hooks_ever]
+    random.shuffle(unused_ai_hooks)
+
+    stage_files: dict[str, list[Path]] = {}
     for stage in STAGES:
         files = list_media(product_dir / stage, VIDEO_EXTS)
+        if stage == "01_Hook" and not files and unused_ai_hooks:
+            stage_files[stage] = []
+            continue
         if not files:
             raise FileNotFoundError(
                 f"缺少素材：请在 {product_dir / stage} 放入至少 1 个视频文件（.mp4/.mov）！"
@@ -191,46 +261,105 @@ def build_unique_combos(
     bgm_files = list_media(product_dir / "06_BGM", AUDIO_EXTS)
     hooks = load_hooks(product_dir)
 
-    log_file = ROOT_DIR / "logs" / "used_combos.csv"
-    used_sigs = load_used_signatures(log_file)
+    selected: list[dict] = []
+    batch_sigs: set[str] = set()
+    batch_clip_sets: list[set[str]] = []
+    batch_clip_counts: dict[str, int] = {}
+    batch_hooks_used: set[str] = set()
+    date_tag = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    all_combos = list(itertools.product(
-        stage_files["01_Hook"],
-        stage_files["02_Pain"],
-        stage_files["03_Product"],
-        stage_files["04_CTA"],
-    ))
-    random.shuffle(all_combos)
+    for idx in range(1, count + 1):
+        # 1. 决定 Hook 候选列表：有未使用 AI 钩子时优先 1 对 1 独占消耗
+        using_ai_hook = False
+        if prefer_ai_hook and unused_ai_hooks:
+            hook_candidates = list(unused_ai_hooks[:12])
+            using_ai_hook = True
+        else:
+            hook_candidates = sorted(
+                stage_files["01_Hook"],
+                key=lambda p: (
+                    1 if p.name in batch_hooks_used else 0,
+                    clip_counts.get(p.name, 0) + batch_clip_counts.get(p.name, 0),
+                    random.random(),
+                ),
+            )[:16]
 
-    selected = []
-    # 尽量避免同批次内连续使用同一个 Hook，最大化自然流前3秒去重率
-    used_hooks_in_batch: dict[str, int] = {}
-    date_tag = datetime.now().strftime("%Y%m%d_%H%M")
+        # 2. 其余 3 段按“从未用过 > 本批未用 > 历史最少使用”排序，取前 16 条高效搜索最优解
+        def _rank_stage(stage_name: str) -> list[Path]:
+            return sorted(
+                stage_files[stage_name],
+                key=lambda p: (
+                    batch_clip_counts.get(p.name, 0),
+                    clip_counts.get(p.name, 0),
+                    random.random(),
+                ),
+            )[:16]
 
-    # 优先挑选 Hook 未用过的组合，再补齐剩余
-    candidates = []
-    for combo in all_combos:
-        sig_raw = "|".join(p.name for p in combo)
-        sig = hashlib.md5(f"{product}:{sig_raw}".encode("utf-8")).hexdigest()[:12]
-        if sig not in used_sigs:
-            candidates.append((sig, combo))
+        pain_cands = _rank_stage("02_Pain")
+        prod_cands = _rank_stage("03_Product")
+        cta_cands = _rank_stage("04_CTA")
 
-    if not candidates:
-        raise RuntimeError(
-            f"产品 [{product}] 当前素材库组合已全部用尽！请补充新素材到 01_Hook~04_CTA，或归档清理 logs/used_combos.csv。"
-        )
+        best_choice = None
+        best_score = None
 
-    # 按当前批次 Hook 出现次数排序挑选，分散开头画面
-    while len(selected) < count and candidates:
-        candidates.sort(key=lambda item: used_hooks_in_batch.get(item[1][0].name, 0))
-        sig, (h, p, pr, c) = candidates.pop(0)
-        used_hooks_in_batch[h.name] = used_hooks_in_batch.get(h.name, 0) + 1
+        for h in hook_candidates:
+            # 若实拍 Hook 充足，强制同批次不重复开头
+            if not using_ai_hook and h.name in batch_hooks_used and len(stage_files["01_Hook"]) >= idx:
+                continue
+            for p in pain_cands:
+                for pr in prod_cands:
+                    for c in cta_cands:
+                        combo = (h, p, pr, c)
+                        sig_raw = "|".join(x.name for x in combo)
+                        sig = hashlib.md5(f"{product}:{sig_raw}".encode("utf-8")).hexdigest()[:12]
+                        if sig in used_sigs or sig in batch_sigs:
+                            continue
 
-        idx = len(selected) + 1
+                        cand_set = {x.name for x in combo}
+                        batch_max_ov = max((len(cand_set & s) for s in batch_clip_sets), default=0)
+                        recent_max_ov = max((len(cand_set & s) for s in recent_clip_sets), default=0)
+
+                        if batch_max_ov > max_overlap or recent_max_ov > max_overlap:
+                            continue
+
+                        score = (
+                            batch_max_ov,
+                            recent_max_ov,
+                            sum(batch_clip_counts.get(x.name, 0) for x in combo),
+                            sum(clip_counts.get(x.name, 0) for x in combo),
+                            random.random(),
+                        )
+                        if best_score is None or score < best_score:
+                            best_score = score
+                            best_choice = (sig, combo, batch_max_ov, recent_max_ov)
+                            # 命中“零重叠 + 全新未用镜头”直接锁定，无需继续遍历
+                            if score[0] == 0 and score[1] == 0 and score[2] == 0 and score[3] == 0:
+                                break
+                    if best_score is not None and best_score[:4] == (0, 0, 0, 0):
+                        break
+                if best_score is not None and best_score[:4] == (0, 0, 0, 0):
+                    break
+            if best_score is not None and best_score[:4] == (0, 0, 0, 0):
+                break
+
+        if best_choice is None:
+            break
+
+        sig, (h, p, pr, c), b_ov, r_ov = best_choice
+        if using_ai_hook and h in unused_ai_hooks:
+            unused_ai_hooks.remove(h)
+        batch_sigs.add(sig)
+        batch_hooks_used.add(h.name)
+        cand_set = {h.name, p.name, pr.name, c.name}
+        batch_clip_sets.append(cand_set)
+        for clip_obj in (h, p, pr, c):
+            batch_clip_counts[clip_obj.name] = batch_clip_counts.get(clip_obj.name, 0) + 1
+
         vo = random.choice(vo_files) if vo_files else None
         bgm = random.choice(bgm_files) if bgm_files else None
-        hook_text = hooks[(idx - 1) % len(hooks)]
+        hook_text = hooks[(product_total + idx - 1) % len(hooks)]
         speed = round(random.uniform(1.01, 1.05), 2)
+        theme_idx = (product_total + idx - 1) % 3
 
         selected.append({
             "video_id": f"TASTAKE_{product}_{date_tag}_{idx:02d}",
@@ -241,10 +370,27 @@ def build_unique_combos(
             "bgm": bgm,
             "hook_text": hook_text,
             "speed": speed,
+            "theme_idx": theme_idx,
+            "is_ai_hook": using_ai_hook,
+            "overlap_batch": b_ov,
+            "overlap_recent": r_ov,
         })
 
+    if not selected:
+        pool_summary = ", ".join(f"{st}={len(stage_files[st])}" for st in STAGES)
+        raise RuntimeError(
+            f"产品 [{product}] 在防同质化门槛 (max_overlap={max_overlap}) 下已无可用新组合！\n"
+            f"当前各段素材量：01_AI_Hook(未用)={len(unused_ai_hooks)}, {pool_summary}。\n"
+            f"建议：1) 运行 scripts/auto_slice_pool.py 从实拍原片扩充更多不重复片段；"
+            f"2) 往 assets/{product}/01_AI_Hook 放入新的 AI 开头钩子；"
+            f"3) 或临时调高 --max-overlap 1。"
+        )
+
     if len(selected) < count:
-        print(f"⚠️ 提示：可用不重复组合仅剩 {len(selected)} 组（少于请求的 {count} 组），已全部生成。")
+        print(
+            f"⚠️ 防同质化保护已生效：当前仅剩 {len(selected)} 组满足 max_overlap<={max_overlap} "
+            f"的差异化组合（少于请求的 {count} 组）。如需继续批量出片，请运行 auto_slice_pool.py 扩充新镜头！"
+        )
 
     return selected
 
@@ -372,6 +518,7 @@ def export_ffmpeg(
                     stem=item["video_id"],
                     voice=tts_voice,
                     clip_count=len(item["clips"]),
+                    theme_idx=item.get("theme_idx", 0),
                 )
             except Exception as exc:
                 print(f"⚠️ TTS/字幕生成回退（将继续渲染画面）：{exc}")
@@ -427,7 +574,13 @@ def export_ffmpeg(
             str(out_path),
         ])
 
-        print(f"⚙️ 正在渲染：{out_path.name}（TTS={'开' if auto_vo_path else '无'}, 字幕={'开' if (burn_subtitles and ass_path) else '关'}）...")
+        hook_tag = "AI独占钩子" if item.get("is_ai_hook") else "实拍钩子"
+        clip_names = " -> ".join(c.name for c in item["clips"])
+        print(
+            f"⚙️ 正在渲染：{out_path.name}（{hook_tag} | 字幕配色#{item.get('theme_idx', 0)} | "
+            f"重叠度: 本批={item.get('overlap_batch', 0)}/近历史={item.get('overlap_recent', 0)}）\n"
+            f"   🎞️ 4段镜头：{clip_names}"
+        )
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode != 0:
             print(f"❌ 渲染失败 {out_path.name}：\n{res.stderr[-400:]}")
@@ -446,6 +599,9 @@ def main():
     parser.add_argument("--vo-script", default="", help="可选：英文口播稿，FFmpeg 模式自动生成美式 TTS 配音并烧录同步字幕")
     parser.add_argument("--tts-voice", default="en-US-AriaNeural", help="英文配音音色（默认 en-US-AriaNeural，可选 female_energetic/female_warm/male_punchy/male_calm/elevenlabs）")
     parser.add_argument("--no-subtitles", action="store_true", help="关闭 FFmpeg 模式自动烧录 TikTok 风格字幕")
+    parser.add_argument("--max-overlap", type=int, default=1, help="强防同质化阈值：与同批次及最近6条视频最多允许重叠的片段数（默认 1，填 0 为绝对零重叠）")
+    parser.add_argument("--strict-zero-overlap", action="store_true", help="开启最高级别防同质化（等价于 --max-overlap 0，每条视频 4 段镜头完全不同）")
+    parser.add_argument("--no-ai-hook", action="store_true", help="不使用 01_AI_Hook 独占池，仅从 01_Hook 实拍库抽取开头")
     parser.add_argument("--demo-if-empty", action="store_true", help="若素材目录为空则自动生成占位测试素材")
     parser.add_argument("--seed", type=int, help="可选随机种子，方便复现")
     args = parser.parse_args()
@@ -460,7 +616,15 @@ def main():
     if args.engine in {"jianying", "capcut"} and not args.draft_dir:
         parser.error(f"使用 --engine {args.engine} 时必须传入 --draft-dir 指定本地草稿目录！")
 
-    combos = build_unique_combos(args.product, args.count, args.seed, demo_if_empty=args.demo_if_empty)
+    effective_max_overlap = 0 if args.strict_zero_overlap else max(0, args.max_overlap)
+    combos = build_unique_combos(
+        args.product,
+        args.count,
+        args.seed,
+        demo_if_empty=args.demo_if_empty,
+        max_overlap=effective_max_overlap,
+        prefer_ai_hook=not args.no_ai_hook,
+    )
 
     # 保存本次批次排期表（无论哪种引擎都留存一份，方便运营追踪每个账号发了哪条）
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")

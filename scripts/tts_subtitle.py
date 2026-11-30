@@ -21,7 +21,7 @@ US_VOICES = {
     "female_energetic": "en-US-AriaNeural",     # 活力美式女声（适合睡眠软糖/闺蜜种草）
     "female_warm": "en-US-JennyNeural",         # 温和美式女声（适合磷虾油/日常分享）
     "male_punchy": "en-US-GuyNeural",           # 爽朗美式男声（适合 Focus Pouch/吐槽对比）
-    "male_calm": "en-US-AndrewNeural",          # 沉稳科普男声（适合成分拆解/养生）
+    "male_calm": "en-US-ChristopherNeural",     # 沉稳科普男声（适合成分拆解/养生）
 }
 
 
@@ -76,14 +76,27 @@ def _split_script_into_chunks(script: str, words_per_chunk: int = 6) -> list[str
     return chunks
 
 
+# 3 套差异化 TikTok 字幕配色预设（轮换使用，避免批量成片视觉同质化）
+SUBTITLE_THEMES = [
+    # 0: 经典美区高对比（亮黄顶部大字 + 纯白黑描边字幕）
+    {"hook_color": "&H0000E5FF", "sub_color": "&H00FFFFFF", "hook_y": 250, "sub_y": 520},
+    # 1: 活力薄荷青点缀（纯白顶部大字 + 浅黄黑描边字幕）
+    {"hook_color": "&H00FFFFFF", "sub_color": "&H0066F5FF", "hook_y": 290, "sub_y": 480},
+    # 2: 高级香槟金（香槟金顶部大字 + 纯白大号字幕，略上移）
+    {"hook_color": "&H0076D0F5", "sub_color": "&H00FFFFFF", "hook_y": 220, "sub_y": 560},
+]
+
+
 def build_tiktok_ass(
     out_ass: Path,
     hook_text: str,
     subtitle_cues: list[tuple[float, float, str]],
     hook_duration: float = 3.2,
+    theme_idx: int = 0,
 ) -> Path:
-    """生成 1080x1920 TikTok 安全区 ASS 字幕文件"""
-    header = """[Script Info]
+    """生成 1080x1920 TikTok 安全区 ASS 字幕文件（支持多配色样式轮换防同质化）"""
+    th = SUBTITLE_THEMES[theme_idx % len(SUBTITLE_THEMES)]
+    header = f"""[Script Info]
 Title: TASTAKE TikTok Subtitles
 ScriptType: v4.00+
 PlayResX: 1080
@@ -92,8 +105,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: HookBanner,Arial,62,&H0000E5FF,&H000000FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,5,2,8,90,90,260,1
-Style: TikTokSub,Arial,54,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,90,150,520,1
+Style: HookBanner,Arial,62,{th['hook_color']},&H000000FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,5,2,8,90,90,{th['hook_y']},1
+Style: TikTokSub,Arial,54,{th['sub_color']},&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,90,150,{th['sub_y']},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -122,18 +135,31 @@ async def _run_edge_tts(text: str, voice: str, out_mp3: Path) -> list[tuple[floa
     import edge_tts
 
     resolved_voice = US_VOICES.get(voice, voice or "en-US-AriaNeural")
-    communicate = edge_tts.Communicate(text, voice=resolved_voice, rate="+4%")
+    fallback_voices = [resolved_voice, "en-US-GuyNeural", "en-US-AriaNeural"]
     word_timings: list[tuple[float, float, str]] = []
+    last_err: Exception | None = None
 
-    out_mp3.parent.mkdir(parents=True, exist_ok=True)
-    with out_mp3.open("wb") as f:
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                f.write(chunk["data"])
-            elif chunk["type"] in ("WordBoundary", "SentenceBoundary"):
-                start_s = chunk["offset"] / 10_000_000.0
-                dur_s = chunk["duration"] / 10_000_000.0
-                word_timings.append((start_s, start_s + max(dur_s, 0.2), chunk["text"]))
+    for candidate in dict.fromkeys(fallback_voices):
+        try:
+            word_timings = []
+            communicate = edge_tts.Communicate(text, voice=candidate, rate="+4%")
+            out_mp3.parent.mkdir(parents=True, exist_ok=True)
+            with out_mp3.open("wb") as f:
+                async for chunk in communicate.stream():
+                    if chunk["type"] == "audio":
+                        f.write(chunk["data"])
+                    elif chunk["type"] in ("WordBoundary", "SentenceBoundary"):
+                        start_s = chunk["offset"] / 10_000_000.0
+                        dur_s = chunk["duration"] / 10_000_000.0
+                        word_timings.append((start_s, start_s + max(dur_s, 0.2), chunk["text"]))
+            if out_mp3.exists() and out_mp3.stat().st_size > 1000:
+                last_err = None
+                break
+        except Exception as exc:
+            last_err = exc
+            continue
+    if last_err is not None:
+        raise last_err
 
     if not word_timings:
         # 兜底均匀切分字幕时间戳
@@ -218,6 +244,7 @@ def generate_vo_and_subtitles(
     stem: str,
     voice: str = "en-US-AriaNeural",
     clip_count: int = 4,
+    theme_idx: int = 0,
 ) -> tuple[Path | None, Path, list[float]]:
     """
     一步生成英文配音 MP3 + TikTok 风格 ASS 字幕文件 + 语义边界切镜时长列表。
@@ -228,7 +255,7 @@ def generate_vo_and_subtitles(
     out_ass = out_dir / f"{stem}.ass"
 
     if not vo_script.strip():
-        build_tiktok_ass(out_ass, hook_text=hook_text, subtitle_cues=[])
+        build_tiktok_ass(out_ass, hook_text=hook_text, subtitle_cues=[], theme_idx=theme_idx)
         return None, out_ass, []
 
     out_mp3 = out_dir / f"{stem}_vo.mp3"
@@ -240,6 +267,6 @@ def generate_vo_and_subtitles(
     else:
         cues = asyncio.run(_run_edge_tts(vo_script, voice, out_mp3))
 
-    build_tiktok_ass(out_ass, hook_text=hook_text, subtitle_cues=cues)
+    build_tiktok_ass(out_ass, hook_text=hook_text, subtitle_cues=cues, theme_idx=theme_idx)
     cut_durations = compute_semantic_cut_durations(cues, clip_count=clip_count)
     return out_mp3, out_ass, cut_durations
