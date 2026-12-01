@@ -15,14 +15,19 @@ sys.path.insert(0, str(SERVER_DIR))
 
 
 def _lan_ip() -> str:
+    candidates: list[str] = []
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        return ip
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if not ip.startswith(("127.", "169.254.", "198.18.", "198.19.")):
+                candidates.append(ip)
     except Exception:
-        return "127.0.0.1"
+        pass
+    for prefix in ("192.168.", "10.", "172."):
+        for ip in candidates:
+            if ip.startswith(prefix):
+                return ip
+    return candidates[0] if candidates else "127.0.0.1"
 
 
 def main():

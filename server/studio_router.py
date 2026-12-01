@@ -48,14 +48,31 @@ SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 def _detect_lan_ip() -> str:
+    """优先返回真实局域网 IP（192.168.x.x / 10.x.x.x），跳过 VPN/Clash 虚拟网卡 198.18.x.x"""
+    candidates: list[str] = []
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if not ip.startswith(("127.", "169.254.", "198.18.", "198.19.")):
+                candidates.append(ip)
+    except Exception:
+        pass
+    for prefix in ("192.168.", "10.", "172."):
+        for ip in candidates:
+            if ip.startswith(prefix):
+                return ip
+    if candidates:
+        return candidates[0]
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("8.8.8.8", 80))
         ip = s.getsockname()[0]
         s.close()
-        return ip
+        if not ip.startswith(("198.18.", "198.19.")):
+            return ip
     except Exception:
-        return "127.0.0.1"
+        pass
+    return "127.0.0.1"
 
 
 def _safe_slug(raw: str) -> str:
