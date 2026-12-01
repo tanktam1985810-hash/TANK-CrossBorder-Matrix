@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TANK跨境矩阵 · Studio 可视化工作台</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --card: #162033;
+      --border: #25324a;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --accent: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: rgba(17, 24, 39, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #3b82f6, #06b6d4);
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      box-shadow: 0 4px 14px rgba(59, 130, 246, 0.35);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.14);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      font-weight: 600;
+    }
+    .badge.ok { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.35); }
+    .badge.warn { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }
+    .badge.err { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .lan-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .lan-pill code { color: #38bdf8; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+    .lan-pill button {
+      background: rgba(56, 189, 248, 0.15);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 224px 1fr;
+      flex: 1;
+      min-height: calc(100vh - 61px);
+    }
+    aside {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 18px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .nav-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 11px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: all 0.15s;
+    }
+    .nav-btn:hover { background: rgba(255,255,255,0.04); color: var(--text); }
+    .nav-btn.active {
+      background: rgba(59, 130, 246, 0.16);
+      color: #fff;
+      border-color: rgba(59, 130, 246, 0.4);
+      font-weight: 600;
+    }
+    .sidebar-footer {
+      margin-top: auto;
+      padding: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    main {
+      padding: 24px 28px;
+      max-width: 1360px;
+      width: 100%;
+    }
+    .tab-page { display: none; }
+    .tab-page.active { display: block; }
+    .page-title {
+      font-size: 21px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .page-sub {
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 20px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 20px; align-items: start; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    .card h3 {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .form-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .field { margin-bottom: 12px; }
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+    input[type="text"], input[type="number"], input[type="date"], select, textarea {
+      width: 100%;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 12px;
+      border-radius: 9px;
+      font-size: 13px;
+      outline: none;
+      font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+    textarea { min-height: 92px; resize: vertical; line-height: 1.5; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: none;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-decoration: none;
+    }
+    .btn-primary { background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff; }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-ghost { background: rgba(255,255,255,0.06); color: var(--text); border: 1px solid var(--border); }
+    .btn-ghost:hover { background: rgba(255,255,255,0.1); }
+    .btn-success { background: #059669; color: #fff; }
+    .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
+    .preset-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .chip {
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #0b1220;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .chip.active, .chip:hover { border-color: var(--primary); color: #fff; background: rgba(59,130,246,0.18); }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin: 10px 0 14px;
+      font-size: 13px;
+    }
+    .checkbox-row label { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--text); cursor: pointer; }
+    .status-box {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      font-size: 13px;
+      line-height: 1.6;
+      margin-top: 12px;
+    }
+    .status-box.ok { border-color: rgba(16,185,129,0.5); background: rgba(16,185,129,0.08); }
+    .status-box.err { border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.08); color: #fecaca; }
+    .status-box.running { border-color: rgba(59,130,246,0.5); background: rgba(59,130,246,0.08); }
+    video.preview-player {
+      width: 100%;
+      max-height: 430px;
+      border-radius: 10px;
+      background: #000;
+      margin-top: 10px;
+    }
+    .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+    .stat-mini {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      text-align: center;
+    }
+    .stat-mini .num { font-size: 17px; font-weight: 700; color: #fff; }
+    .stat-mini .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; background: rgba(0,0,0,0.2); }
+    .video-card {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .video-card video { width: 100%; height: 260px; object-fit: contain; background: #000; }
+    .video-card-body { padding: 11px 13px; display: flex; flex-direction: column; gap: 6px; }
+    .video-name { font-size: 12px; font-weight: 600; word-break: break-all; color: #f1f5f9; }
+    .video-meta { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+    .grid-out { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+    .grid-out img { width: 100%; border-radius: 8px; border: 1px solid var(--border); }
+    .toast {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      background: #1e293b;
+      border: 1px solid var(--primary);
+      color: #fff;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.45);
+      display: none;
+      z-index: 99;
+    }
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      .sidebar-footer { display: none; }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-logo">⚡</div>
+      <span>TANK跨境矩阵</span>
+      <span class="badge">Web Studio v3.0</span>
+    </div>
+    <div class="header-right">
+      <div class="lan-pill" title="同WiFi/局域网同事直接打开这个网址就能免安装使用">
+        <span>局域网同事直连：</span>
+        <code id="lanUrl">加载中...</code>
+        <button onclick="copyLanUrl()">复制链接</button>
+      </div>
+      <span id="kieBadge" class="badge warn">检测 Kie.ai...</span>
+      <span id="quotaBadge" class="badge">今日AI额度 --/--</span>
+      <button class="btn btn-ghost btn-sm" onclick="loadOverview()">🔄 刷新数据</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside>
+      <button class="nav-btn active" onclick="switchTab('produce', this)">🎬 一键出片台</button>
+      <button class="nav-btn" onclick="switchTab('aihook', this)">✨ AI 开头钩子工坊</button>
+      <button class="nav-btn" onclick="switchTab('assets', this)">📂 素材与多品类库</button>
+      <button class="nav-btn" onclick="switchTab('tools', this)">🛡️ 合规·达人·切图</button>
+      <button class="nav-btn" onclick="switchTab('gallery', this)">🎞️ 成品视频库</button>
+
+      <div class="sidebar-footer">
+        <strong>💡 5人团队防撞车说明</strong><br/>
+        • 同事打开上方局域网链接即可免安装使用<br/>
+        • 全员共享同一素材池与防同质化账本<br/>
+        • AI 钩子每条仅消耗 1 次绝不复用
+      </div>
+    </aside>
+
+    <main>
+      <!-- ==================== TAB 1: 一键出片台 ==================== -->
+      <section id="tab-produce" class="tab-page active">
+        <div class="page-title">🎬 一键批量出片台（TikTok 15s + Meta 独立站长广告）</div>
+        <div class="page-sub">支持保健品 / 健康智能 / 数码全品类，自动防同质化、场景匹配、达人授权核验与安全区字幕烧录。</div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>
+              <span>1. 出片参数配置</span>
+              <span id="prodClipHint" class="badge">素材加载中...</span>
+            </h3>
+
+            <label>快捷片型预设（点一下自动配齐比例与渠道）</label>
+            <div class="preset-chips">
+              <span class="chip active" onclick="applyPreset('tk15', this)">🔥 TikTok Shop 15秒 (9:16)</span>
+              <span class="chip" onclick="applyPreset('meta45', this)">📣 独立站 Meta 信息流 30-60s (4:5)</span>
+              <span class="chip" onclick="applyPreset('meta916', this)">📱 独立站 Meta Reels 长广告 (9:16)</span>
+            </div>
+
+            <div class="form-row">
+              <div>
+                <label>选择产品 SKU</label>
+                <select id="p_product" onchange="onProductChange()"></select>
+              </div>
+              <div>
+                <label>生成条数</label>
+                <input id="p_count" type="number" min="1" max="15" value="1" />
+              </div>
+            </div>
+
+            <div class="form-row-3">
+              <div>
+                <label>输出方式</label>
+                <select id="p_engine">
+                  <option value="ffmpeg">直接渲染 MP4 成片</option>
+                  <option value="jianying">写入剪映专业版草稿</option>
+                  <option value="plan">仅出防重排期表 CSV</option>
+                </select>
+              </div>
+              <div>
+                <label>片型结构</label>
+                <select id="p_format">
+                  <option value="tiktok_15s">TikTok 15s 快切 (4-5段)</option>
+                  <option value="meta_long">Meta 30-60s 长广告 (6+段)</option>
+                </select>
+              </div>
+              <div>
+                <label>输出画幅</label>
+                <select id="p_aspect">
+                  <option value="9:16">9:16 竖屏 (1080×1920)</option>
+                  <option value="4:5">4:5 Meta信息流 (1080×1350)</option>
+                  <option value="1:1">1:1 方形 (1080×1080)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row-3">
+              <div>
+                <label>开头钩子来源</label>
+                <select id="p_hook_source">
+                  <option value="auto">自动最优 (达人 > AI > 实拍)</option>
+                  <option value="ai">优先 AI 独占钩子</option>
+                  <option value="creator">强制达人授权真人开头</option>
+                  <option value="real">纯实拍快切</option>
+                </select>
+              </div>
+              <div>
+                <label>场景标签锁定（防割裂）</label>
+                <select id="p_scene">
+                  <option value="">自动识别 / 不限场景</option>
+                  <option value="S01_Kitchen">S01_Kitchen（厨房白桌）</option>
+                  <option value="S02_Office">S02_Office（办公桌）</option>
+                  <option value="S03_Mall">S03_Mall（商场/开箱）</option>
+                  <option value="S04_CarGym">S04_CarGym（通勤/健身）</option>
+                  <option value="S05_Bedside">S05_Bedside（床头夜灯）</option>
+                  <option value="S06_Macro">S06_Macro（高质感微距）</option>
+                </select>
+              </div>
+              <div>
+                <label>英文配音音色</label>
+                <select id="p_voice">
+                  <option value="female_energetic">美式活力女声 (Aria)</option>
+                  <option value="female_warm">美式温和女声 (Jenny)</option>
+                  <option value="male_punchy">美式爽朗男声 (Guy)</option>
+                  <option value="male_calm">美式沉稳男声 (Christopher)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>前 3 秒顶部英文大字报标题（留空则自动轮换 hooks.txt）</label>
+              <input id="p_banner" type="text" placeholder="例如：Stop swallowing giant fishy pills" />
+            </div>
+
+            <div class="field">
+              <label>英文口播稿（15秒建议约 25~34 词；选剪映草稿时可留空）</label>
+              <textarea id="p_script" placeholder="例如：Every TasTake box packs thirty tear-and-go daily pouches with two chewable ruby-red krill oil softgels plus one fresh mint tablet, zero fishy burps. Tap the orange cart below."></textarea>
+            </div>
+
+            <div class="checkbox-row">
+              <label><input id="p_zero_ov" type="checkbox" checked /> 严格零重叠防同质化 (max_overlap=0)</label>
+              <label><input id="p_keep_audio" type="checkbox" checked /> 保留 AI/达人开头原生人声 + 响度均衡</label>
+              <label><input id="p_subs" type="checkbox" checked /> 自动烧录安全区字幕</label>
+            </div>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button class="btn btn-primary" id="btnProduce" onclick="startProduce()">🚀 一键开始出片</button>
+              <button class="btn btn-ghost" onclick="quickCheckProduceScript()">🛡️ 先测口播违禁词</button>
+            </div>
+
+            <div id="produceComplianceBox"></div>
+          </div>
+
+          <div class="card">
+            <h3>2. 实时渲染进度 & 在线试看</h3>
+            <div id="produceStatus" class="status-box">
+              配置好左侧参数后点击「🚀 一键开始出片」，成片将直接在这里弹出播放器和一键下载按钮。
+            </div>
+            <div id="producePreviewArea"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: AI 开头钩子工坊 ==================== -->
+      <section id="tab-aihook" class="tab-page">
+        <div class="page-title">✨ AI 开头钩子工坊（Kie.ai Seedance 2.0 / MAGI-2）</div>
+        <div class="page-sub">上传产品真实包装图 + 选场景模板 → 生成 4 秒带原生惊喜人声的竖屏 AI 开头，自动存入 01_AI_Hook 独占池（每条只用 1 次绝不重复）。</div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>生成新 AI 开头视频</h3>
+            <label>一键套用美区高转化场景提示词模板</label>
+            <div class="preset-chips">
+              <span class="chip" onclick="fillAiTemplate('mall')">🛍️ 商场货架惊喜发现</span>
+              <span class="chip" onclick="fillAiTemplate('kitchen')">☀️ 阳光厨房推开大鱼油</span>
+              <span class="chip" onclick="fillAiTemplate('office')">💻 办公桌白领好物分享</span>
+              <span class="chip" onclick="fillAiTemplate('bedside')">🌙 暖光床头双舱软糖</span>
+            </div>
+
+            <div class="form-row">
+              <div>
+                <label>目标产品 SKU</label>
+                <select id="ai_product"></select>
+              </div>
+              <div>
+                <label>场景标签前缀（自动匹配同场景实拍）</label>
+                <select id="ai_scene">
+                  <option value="S03_Mall">S03_Mall（商场/零售货架）</option>
+                  <option value="S01_Kitchen">S01_Kitchen（厨房台面）</option>
+                  <option value="S02_Office">S02_Office（职场办公桌）</option>
+                  <option value="S05_Bedside">S05_Bedside（卧室床头）</option>
+                  <option value="S04_CarGym">S04_CarGym（通勤/健身）</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div>
+                <label>时长（15秒成片强烈推荐 4 秒）</label>
+                <select id="ai_dur">
+                  <option value="4" selected>4 秒（15秒爆款最佳）</option>
+                  <option value="5">5 秒</option>
+                </select>
+              </div>
+              <div>
+                <label>真实产品包装参考图（强烈建议上传）</label>
+                <input id="ai_ref" type="file" accept="image/*" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label>英文视频提示词（已内置合规预检，拦截违规词绝不花冤枉钱）</label>
+              <textarea id="ai_prompt" style="min-height:130px;" placeholder="点上方场景模板一键填入，或粘贴你的英文提示词..."></textarea>
+            </div>
+
+            <button class="btn btn-primary" id="btnAiHook" onclick="startAiHook()">✨ 调用 Kie.ai 生成真实 AI 开头</button>
+            <div id="aiHookStatus" class="status-box" style="display:none;"></div>
+          </div>
+
+          <div class="card">
+            <h3>AI 开头在线试看 & 库存状态</h3>
+            <div id="aiHookPreview" class="status-box">
+              生成完成后将在此自动播放 4 秒带原声 AI 开头视频，并同步入库到「一键出片台」的 AI 独占钩子池。
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: 素材与多品类驾驶舱 ==================== -->
+      <section id="tab-assets" class="tab-page">
+        <div class="page-title">📂 素材与多品类驾驶舱（保健品 · 健康智能 · 数码）</div>
+        <div class="page-sub">随时新增新品 SKU、跨电脑直接网页上传实拍切片，或一键对 4K 原片文件夹做防虚焦智能拆条。</div>
+
+        <div id="skuCardsGrid" class="grid-3" style="margin-bottom:20px;"></div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>📤 浏览器直接上传实拍 / 达人片段（跨电脑零拷贝！）</h3>
+            <div class="form-row-3">
+              <div>
+                <label>目标产品</label>
+                <select id="up_product"></select>
+              </div>
+              <div>
+                <label>放入哪个分段</label>
+                <select id="up_stage">
+                  <option value="01_Creator_Hook">01_Creator_Hook (达人授权开头)</option>
+                  <option value="01_AI_Hook">01_AI_Hook (AI 独占开头)</option>
+                  <option value="01_Hook">01_Hook (实拍开头)</option>
+                  <option value="02_Pain">02_Pain (痛点对比)</option>
+                  <option value="03_Product" selected>03_Product (核心产品展示)</option>
+                  <option value="04_CTA">04_CTA (结尾促单)</option>
+                  <option value="05_Proof">05_Proof (Meta 社会证明)</option>
+                  <option value="06_Offer">06_Offer (Meta 套装优惠)</option>
+                </select>
+              </div>
+              <div>
+                <label>自动加场景前缀</label>
+                <select id="up_scene">
+                  <option value="">不加前缀</option>
+                  <option value="S01_Kitchen">S01_Kitchen_</option>
+                  <option value="S02_Office">S02_Office_</option>
+                  <option value="S03_Mall">S03_Mall_</option>
+                  <option value="S04_CarGym">S04_CarGym_</option>
+                  <option value="S05_Bedside">S05_Bedside_</option>
+                  <option value="S06_Macro">S06_Macro_</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label>选择本地 .mp4 / .mov 片段（可多选批量上传）</label>
+              <input id="up_files" type="file" accept="video/*" multiple />
+            </div>
+            <button class="btn btn-primary" onclick="uploadClips()">📤 上传到共享素材库</button>
+            <div id="uploadStatus" class="status-box" style="display:none;"></div>
+          </div>
+
+          <div class="card">
+            <h3>✂️ 4K 长原片防虚焦一键智能拆条</h3>
+            <div class="form-row">
+              <div>
+                <label>目标产品</label>
+                <select id="sl_product"></select>
+              </div>
+              <div>
+                <label>最多新增高清片段数</label>
+                <input id="sl_max" type="number" min="4" max="80" value="24" />
+              </div>
+            </div>
+            <div class="field">
+              <label>主机上的 4K 原始视频文件夹完整路径</label>
+              <input id="sl_src" type="text" placeholder="例如：C:\Users\tanke\Downloads\今日素材\磷虾油素材‘" />
+            </div>
+            <button class="btn btn-primary" onclick="startSliceFolder()">✂️ 开始防虚焦智能拆条</button>
+            <div id="sliceStatus" class="status-box" style="display:none;"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>➕ 一键新增新品 SKU（健康智能 / 数码 / 保健品）</h3>
+          <div class="form-row-3">
+            <div>
+              <label>英文产品代码（例如 smart_ring / mag_charger）</label>
+              <input id="np_code" type="text" placeholder="smart_ring" />
+            </div>
+            <div>
+              <label>中文展示名称</label>
+              <input id="np_name" type="text" placeholder="智能睡眠监测戒指" />
+            </div>
+            <div>
+              <label>所属品类（自动匹配合规防火墙）</label>
+              <select id="np_cat">
+                <option value="health_tech">health_tech（健康智能硬件）</option>
+                <option value="digital_tech">digital_tech（数码配件产品）</option>
+                <option value="supplements">supplements（美区膳食营养品）</option>
+              </select>
+            </div>
+          </div>
+          <button class="btn btn-success" onclick="addNewProduct()">➕ 立即创建新品目录与配置</button>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: 合规 / 达人授权 / 宫格切图 ==================== -->
+      <section id="tab-tools" class="tab-page">
+        <div class="page-title">🛡️ 多品类合规防火墙 · 达人授权台账 · AI 宫格切图</div>
+        <div class="page-sub">社媒编辑、运营与设计同事日常高频工具三合一。</div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>🛡️ 分品类 × 分渠道英文违禁词检测</h3>
+            <div class="form-row">
+              <div>
+                <label>产品品类</label>
+                <select id="c_cat">
+                  <option value="supplements">supplements（保健品）</option>
+                  <option value="health_tech">health_tech（健康智能产品）</option>
+                  <option value="digital_tech">digital_tech（数码产品）</option>
+                </select>
+              </div>
+              <div>
+                <label>发布渠道</label>
+                <select id="c_chan">
+                  <option value="tiktok_shop">tiktok_shop（美区小黄车）</option>
+                  <option value="meta_dtc">meta_dtc（独立站 Meta 投流）</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label>粘贴英文脚本、字幕或落地页文案</label>
+              <textarea id="c_text" placeholder="例如：Are you struggling with joint pain? This cures arthritis..."></textarea>
+            </div>
+            <button class="btn btn-primary" onclick="runStandaloneCompliance()">🔍 立即检测合规风险</button>
+            <div id="c_result"></div>
+          </div>
+
+          <div class="card">
+            <h3>🧩 AI 宫格图一键无损切图（2×2 / 3×3）</h3>
+            <div class="form-row">
+              <div>
+                <label>行数 (Rows)</label>
+                <input id="g_rows" type="number" min="1" max="5" value="2" />
+              </div>
+              <div>
+                <label>列数 (Cols)</label>
+                <input id="g_cols" type="number" min="1" max="5" value="2" />
+              </div>
+            </div>
+            <div class="field">
+              <label>上传 AI 生成的宫格大图 (.png / .jpg)</label>
+              <input id="g_file" type="file" accept="image/*" />
+            </div>
+            <button class="btn btn-primary" onclick="runGridSplit()">✂️ 立即切分并预览下载</button>
+            <div id="g_result" class="grid-out"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>🤝 达人授权台账（Meta 投流 / Spark Ads 到期自动红牌拦截）</h3>
+          <div class="form-row-3">
+            <div><label>达人视频文件名（与 01_Creator_Hook 中一致）</label><input id="cr_file" type="text" placeholder="creator_emily_01.mp4" /></div>
+            <div><label>达人账号 Handle</label><input id="cr_handle" type="text" placeholder="@emily.daily" /></div>
+            <div><label>授权到期日</label><input id="cr_exp" type="date" value="2027-06-30" /></div>
+          </div>
+          <div class="form-row-3">
+            <div><label>关联产品</label><select id="cr_prod"></select></div>
+            <div>
+              <label>授权渠道</label>
+              <select id="cr_chan">
+                <option value="tiktok_shop+meta_dtc">TikTok Shop + Meta 独立站全渠道</option>
+                <option value="meta_dtc">仅 Meta 独立站投流</option>
+                <option value="tiktok_shop">仅 TikTok Shop</option>
+              </select>
+            </div>
+            <div><label>白名单 / Spark 授权码备注</label><input id="cr_code" type="text" placeholder="可选填写授权码" /></div>
+          </div>
+          <button class="btn btn-success btn-sm" onclick="addCreatorRight()">➕ 登记达人授权</button>
+
+          <div style="overflow-x:auto; margin-top:16px;">
+            <table>
+              <thead>
+                <tr><th>状态</th><th>文件名</th><th>达人账号</th><th>产品</th><th>授权渠道</th><th>到期日</th><th>备注/授权码</th></tr>
+              </thead>
+              <tbody id="creatorTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: 成品视频库 ==================== -->
+      <section id="tab-gallery" class="tab-page">
+        <div class="page-title">🎞️ 成品视频库（在线播放 · 一键下载分发给 10~20 台矩阵手机）</div>
+        <div class="page-sub">展示最近生成的全部成片，运营同事免装任何软件直接在此试看并下载。</div>
+        <div id="videoGallery" class="grid-3"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let STATE = { products: [], lan_url: "" };
+
+    const AI_TEMPLATES = {
+      mall: "Authentic vertical 9:16 handheld smartphone TikTok UGC video filmed inside a bright modern American shopping mall wellness store aisle. A relatable 28-year-old American woman stops in genuine excitement, picks up the exact product box shown in the first reference image keeping the exact packaging design and typography, turns to the camera smiling and says enthusiastically in clear American English: 'Wait, no way! I finally found this right here!' Bright retail lighting, natural handheld motion, soft store ambience and clear voice.",
+      kitchen: "Authentic vertical 9:16 handheld iPhone TikTok UGC video in a bright sunlit modern American kitchen. A relatable 32-year-old American man makes a funny disgusted face pushing away a giant yellow fish oil bottle on the white marble counter, then breaks into an excited smile holding up the exact white-and-burgundy product box from the first reference image, keeping exact design and typography. He says energetically: 'Stop choking down giant fishy pills—look what I switched to!' Crisp morning light, natural counter slide sound and clear voice.",
+      office: "Authentic vertical 9:16 handheld smartphone TikTok UGC video at a clean sunlit modern American office desk with a laptop and iced coffee. A relatable 29-year-old American woman opens her desk drawer, pulls out and holds up the exact product box shown in the first reference image keeping exact design and typography, and says happily: 'Wait, why did nobody tell me Omega-3 comes in chewable desk packs?' Bright window light, natural desk ambience and clear voice.",
+      bedside: "Authentic vertical 9:16 cozy American bedroom nightstand POV video under warm golden bedside lamp lighting. A relatable 27-year-old American woman puts her phone face down, picks up the exact product bottle shown in the first reference image keeping exact packaging and colors, smiles calmly at the camera and says gently: 'My favorite 10pm wind-down swap—zero morning grogginess.' Warm cozy lighting, soft calm ambience and natural voice."
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      setTimeout(() => { el.style.display = "none"; }, 3200);
+    }
+
+    function switchTab(id, btn) {
+      document.querySelectorAll(".tab-page").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById("tab-" + id).classList.add("active");
+      if (btn) btn.classList.add("active");
+      if (id === "tools") loadCreatorRights();
+      if (id === "gallery" || id === "assets") loadOverview();
+    }
+
+    function copyLanUrl() {
+      const txt = document.getElementById("lanUrl").textContent;
+      navigator.clipboard?.writeText(txt).then(() => showToast("已复制局域网直连网址：" + txt));
+    }
+
+    function applyPreset(kind, el) {
+      document.querySelectorAll("#tab-produce .chip").forEach(c => c.classList.remove("active"));
+      el.classList.add("active");
+      if (kind === "tk15") {
+        document.getElementById("p_format").value = "tiktok_15s";
+        document.getElementById("p_aspect").value = "9:16";
+      } else if (kind === "meta45") {
+        document.getElementById("p_format").value = "meta_long";
+        document.getElementById("p_aspect").value = "4:5";
+      } else if (kind === "meta916") {
+        document.getElementById("p_format").value = "meta_long";
+        document.getElementById("p_aspect").value = "9:16";
+      }
+    }
+
+    function fillAiTemplate(key) {
+      document.getElementById("ai_prompt").value = AI_TEMPLATES[key] || "";
+      const map = { mall: "S03_Mall", kitchen: "S01_Kitchen", office: "S02_Office", bedside: "S05_Bedside" };
+      if (map[key]) document.getElementById("ai_scene").value = map[key];
+      showToast("已填充美区合规场景提示词模板");
+    }
+
+    async function loadOverview() {
+      try {
+        const res = await fetch("/api/studio/overview");
+        const data = await res.json();
+        STATE = data;
+        document.getElementById("lanUrl").textContent = data.lan_url;
+
+        const kieBadge = document.getElementById("kieBadge");
+        if (data.kie_configured) {
+          kieBadge.className = "badge ok";
+          kieBadge.textContent = "✅ Kie.ai 已连接";
+        } else {
+          kieBadge.className = "badge warn";
+          kieBadge.textContent = "⚠️ 未配 KIE_API_KEY";
+        }
+        document.getElementById("quotaBadge").textContent =
+          `今日AI钩子 ${data.quota.ai_hooks_used}/${data.quota.ai_hooks_limit}`;
+
+        const selects = ["p_product", "ai_product", "up_product", "sl_product", "cr_prod"];
+        selects.forEach(sid => {
+          const sel = document.getElementById(sid);
+          const prev = sel.value;
+          sel.innerHTML = data.products.map(p =>
+            `<option value="${p.code}">${p.name} [${p.category}]</option>`
+          ).join("");
+          if (prev && data.products.some(p => p.code === prev)) sel.value = prev;
+        });
+
+        onProductChange();
+        renderSkuCards(data.products);
+        renderGallery(data.rendered_videos);
+      } catch (e) {
+        showToast("加载总览失败：" + e.message);
+      }
+    }
+
+    function onProductChange() {
+      const code = document.getElementById("p_product").value;
+      const prod = STATE.products.find(p => p.code === code);
+      if (!prod) return;
+      document.getElementById("prodClipHint").textContent =
+        `总素材 ${prod.total_clips} 段 | 未用AI钩子 ${prod.unused_ai_hooks.length} | 达人 ${prod.creator_hooks.length}`;
+    }
+
+    function renderSkuCards(products) {
+      const grid = document.getElementById("skuCardsGrid");
+      grid.innerHTML = products.map(p => `
+        <div class="card" style="margin-bottom:0;">
+          <h3 style="margin-bottom:6px;">
+            <span>${p.name}</span>
+            <span class="badge">${p.category}</span>
+          </h3>
+          <div style="font-size:12px; color:var(--muted);">SKU代码: <code>${p.code}</code> · 历史已出片 ${p.produced_history} 条</div>
+          <div class="stat-grid">
+            <div class="stat-mini"><div class="num" style="color:#6ee7b7">${p.unused_ai_hooks.length}</div><div class="lbl">未用AI钩子</div></div>
+            <div class="stat-mini"><div class="num" style="color:#93c5fd">${p.stage_counts["01_Creator_Hook"] || 0}</div><div class="lbl">达人授权</div></div>
+            <div class="stat-mini"><div class="num">${(p.stage_counts["01_Hook"]||0)+(p.stage_counts["02_Pain"]||0)+(p.stage_counts["03_Product"]||0)+(p.stage_counts["04_CTA"]||0)}</div><div class="lbl">4段实拍池</div></div>
+            <div class="stat-mini"><div class="num">${(p.stage_counts["05_Proof"]||0)+(p.stage_counts["06_Offer"]||0)}</div><div class="lbl">Meta长广告</div></div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderGallery(videos) {
+      const el = document.getElementById("videoGallery");
+      if (!videos || !videos.length) {
+        el.innerHTML = `<div class="status-box">暂无已渲染成片，请先到「🎬 一键出片台」生成第一条视频！</div>`;
+        return;
+      }
+      el.innerHTML = videos.map(v => `
+        <div class="video-card">
+          <video controls preload="metadata" src="${v.play_url}"></video>
+          <div class="video-card-body">
+            <div class="video-name">${v.filename}</div>
+            <div class="video-meta"><span>${v.size_mb} MB</span><span>${v.updated_at}</span></div>
+            <a class="btn btn-ghost btn-sm" href="${v.download_url}" download>⬇️ 下载 MP4</a>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderComplianceHtml(data) {
+      if (data.passed && data.total_findings === 0) {
+        return `<div class="status-box ok">✅ 合规自检通过！未发现任何美区红线违禁词。</div>`;
+      }
+      const cls = data.passed ? "status-box" : "status-box err";
+      const rows = data.findings.map(f =>
+        `<div style="margin-top:6px;"><strong>${f.level} [${f.category}]</strong> 命中 <code>${f.matched}</code><br/><span style="color:var(--muted)">原因：${f.reason}｜建议：${f.suggestion}</span></div>`
+      ).join("");
+      return `<div class="${cls}"><strong>${data.passed ? "⚠️ 有合规优化建议" : "🚫 命中致命违规词，请修改后再出片！"}</strong>${rows}</div>`;
+    }
+
+    async function quickCheckProduceScript() {
+      const code = document.getElementById("p_product").value;
+      const prod = STATE.products.find(p => p.code === code);
+      const text = (document.getElementById("p_banner").value + "\n" + document.getElementById("p_script").value).trim();
+      if (!text) return showToast("请先输入标题或口播稿");
+      const channel = document.getElementById("p_format").value === "meta_long" ? "meta_dtc" : "tiktok_shop";
+      const res = await fetch("/api/studio/compliance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, category: prod?.category || "supplements", channel })
+      });
+      const data = await res.json();
+      document.getElementById("produceComplianceBox").innerHTML = renderComplianceHtml(data);
+    }
+
+    async function runStandaloneCompliance() {
+      const text = document.getElementById("c_text").value.trim();
+      if (!text) return showToast("请先粘贴英文文案");
+      const res = await fetch("/api/studio/compliance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text,
+          category: document.getElementById("c_cat").value,
+          channel: document.getElementById("c_chan").value
+        })
+      });
+      document.getElementById("c_result").innerHTML = renderComplianceHtml(await res.json());
+    }
+
+    async function pollJob(jobId, onTick, onDone, onErr) {
+      const timer = setInterval(async () => {
+        try {
+          const r = await fetch(`/api/studio/jobs/${jobId}`);
+          const job = await r.json();
+          onTick(job);
+          if (job.status === "done") {
+            clearInterval(timer);
+            onDone(job);
+          } else if (job.status === "error") {
+            clearInterval(timer);
+            onErr(job);
+          }
+        } catch (e) {
+          clearInterval(timer);
+          onErr({ message: e.message });
+        }
+      }, 2500);
+    }
+
+    async function startProduce() {
+      const btn = document.getElementById("btnProduce");
+      btn.disabled = true;
+      const box = document.getElementById("produceStatus");
+      box.className = "status-box running";
+      box.textContent = "⏳ 正在提交出片任务...";
+      document.getElementById("producePreviewArea").innerHTML = "";
+
+      const payload = {
+        product: document.getElementById("p_product").value,
+        count: parseInt(document.getElementById("p_count").value || "1", 10),
+        engine: document.getElementById("p_engine").value,
+        ad_format: document.getElementById("p_format").value,
+        aspect: document.getElementById("p_aspect").value,
+        hook_source: document.getElementById("p_hook_source").value,
+        scene_tag: document.getElementById("p_scene").value,
+        max_overlap: document.getElementById("p_zero_ov").checked ? 0 : 1,
+        keep_hook_audio: document.getElementById("p_keep_audio").checked,
+        burn_subtitles: document.getElementById("p_subs").checked,
+        hook_banner: document.getElementById("p_banner").value,
+        vo_script: document.getElementById("p_script").value,
+        tts_voice: document.getElementById("p_voice").value,
+      };
+
+      try {
+        const res = await fetch("/api/studio/produce", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "提交失败");
+
+        pollJob(
+          data.job_id,
+          job => { box.textContent = `⚙️ [${job.created_at}] ${job.message}`; },
+          job => {
+            btn.disabled = false;
+            box.className = "status-box ok";
+            box.textContent = `🎉 ${job.message}`;
+            const items = job.result?.items || [];
+            document.getElementById("producePreviewArea").innerHTML = items.map(it => `
+              <div style="margin-top:14px;">
+                <div style="font-size:12px; color:var(--muted); margin-bottom:4px;">
+                  <strong>${it.video_id}</strong> · 镜头：${it.clips.join(" → ")}
+                </div>
+                ${it.play_url ? `<video class="preview-player" controls src="${it.play_url}"></video>
+                <div style="margin-top:8px;"><a class="btn btn-success btn-sm" href="${it.download_url}" download>⬇️ 下载成片 MP4</a></div>` : `<div class="status-box ok">✅ 已写入本地剪映草稿 / 排期表！</div>`}
+              </div>
+            `).join("");
+            loadOverview();
+          },
+          job => {
+            btn.disabled = false;
+            box.className = "status-box err";
+            box.textContent = `❌ 出片失败：${job.message}`;
+          }
+        );
+      } catch (e) {
+        btn.disabled = false;
+        box.className = "status-box err";
+        box.textContent = "❌ " + e.message;
+      }
+    }
+
+    async function startAiHook() {
+      const prompt = document.getElementById("ai_prompt").value.trim();
+      if (!prompt) return showToast("请先选择模板或填写英文提示词");
+      const btn = document.getElementById("btnAiHook");
+      btn.disabled = true;
+      const box = document.getElementById("aiHookStatus");
+      box.style.display = "block";
+      box.className = "status-box running";
+      box.textContent = "⏳ 正在上传参考图并提交 Kie.ai 生成...";
+
+      const code = document.getElementById("ai_product").value;
+      const prod = STATE.products.find(p => p.code === code);
+      const fd = new FormData();
+      fd.append("product", code);
+      fd.append("prompt", prompt);
+      fd.append("scene_tag", document.getElementById("ai_scene").value);
+      fd.append("duration", document.getElementById("ai_dur").value);
+      fd.append("category", prod?.category || "supplements");
+      fd.append("channel", prod?.default_channel || "tiktok_shop");
+      const fileInput = document.getElementById("ai_ref");
+      if (fileInput.files.length > 0) fd.append("ref_image", fileInput.files[0]);
+
+      try {
+        const res = await fetch("/api/studio/ai-hook", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "提交失败");
+
+        pollJob(
+          data.job_id,
+          job => { box.textContent = `⚙️ ${job.message}`; },
+          job => {
+            btn.disabled = false;
+            box.className = "status-box ok";
+            box.textContent = `🎉 ${job.message}`;
+            document.getElementById("aiHookPreview").innerHTML = `
+              <div><strong>模型：</strong>${job.result.model} · <code>${job.result.clip_name}</code></div>
+              <video class="preview-player" controls src="${job.result.play_url}"></video>
+              <div style="margin-top:8px;"><a class="btn btn-success btn-sm" href="${job.result.download_url}" download>⬇️ 下载 AI 钩子原片</a></div>
+            `;
+            loadOverview();
+          },
+          job => {
+            btn.disabled = false;
+            box.className = "status-box err";
+            box.textContent = `❌ 生成失败：${job.message}`;
+          }
+        );
+      } catch (e) {
+        btn.disabled = false;
+        box.className = "status-box err";
+        box.textContent = "❌ " + e.message;
+      }
+    }
+
+    async function uploadClips() {
+      const files = document.getElementById("up_files").files;
+      if (!files.length) return showToast("请先选择要上传的视频文件");
+      const box = document.getElementById("uploadStatus");
+      box.style.display = "block";
+      box.className = "status-box running";
+      let okCnt = 0;
+      for (const f of files) {
+        box.textContent = `📤 正在上传 (${okCnt + 1}/${files.length}): ${f.name} ...`;
+        const fd = new FormData();
+        fd.append("product", document.getElementById("up_product").value);
+        fd.append("stage", document.getElementById("up_stage").value);
+        fd.append("scene_tag", document.getElementById("up_scene").value);
+        fd.append("file", f);
+        const r = await fetch("/api/studio/upload-clip", { method: "POST", body: fd });
+        if (r.ok) okCnt++;
+      }
+      box.className = "status-box ok";
+      box.textContent = `✅ 成功上传 ${okCnt}/${files.length} 段素材到共享库！`;
+      document.getElementById("up_files").value = "";
+      loadOverview();
+    }
+
+    async function startSliceFolder() {
+      const src = document.getElementById("sl_src").value.trim();
+      if (!src) return showToast("请输入原片文件夹路径");
+      const box = document.getElementById("sliceStatus");
+      box.style.display = "block";
+      box.className = "status-box running";
+      box.textContent = "⏳ 正在扫描原片并执行防虚焦拆条...";
+      const res = await fetch("/api/studio/slice-folder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          product: document.getElementById("sl_product").value,
+          src_folder: src,
+          max_slices: parseInt(document.getElementById("sl_max").value || "24", 10)
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        box.className = "status-box err";
+        box.textContent = "❌ " + (data.detail || "拆条启动失败");
+        return;
+      }
+      pollJob(
+        data.job_id,
+        job => { box.textContent = `⚙️ ${job.message}`; },
+        job => { box.className = "status-box ok"; box.textContent = `🎉 ${job.message}`; loadOverview(); },
+        job => { box.className = "status-box err"; box.textContent = `❌ ${job.message}`; }
+      );
+    }
+
+    async function addNewProduct() {
+      const code = document.getElementById("np_code").value.trim();
+      const name = document.getElementById("np_name").value.trim();
+      if (!code || !name) return showToast("请填写产品代码和中文名称");
+      const res = await fetch("/api/studio/add-product", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code, name,
+          category: document.getElementById("np_cat").value,
+          default_channel: document.getElementById("np_cat").value === "supplements" ? "tiktok_shop" : "meta_dtc"
+        })
+      });
+      if (res.ok) {
+        showToast(`✅ 已成功新增新品 [${name}] 并自动建好全部素材文件夹！`);
+        document.getElementById("np_code").value = "";
+        document.getElementById("np_name").value = "";
+        loadOverview();
+      }
+    }
+
+    async function loadCreatorRights() {
+      const res = await fetch("/api/studio/creator-rights");
+      const data = await res.json();
+      document.getElementById("creatorTableBody").innerHTML = (data.rows || []).map(r => `
+        <tr>
+          <td><span class="badge ${r.expired ? 'err' : 'ok'}">${r.expired ? '已过期拦截' : '授权有效'}</span></td>
+          <td><code>${r.clip_filename}</code></td>
+          <td>${r.creator_handle}</td>
+          <td>${r.product}</td>
+          <td>${r.authorized_channels}</td>
+          <td>${r.expires_on}</td>
+          <td>${r.spark_or_whitelisting_code || ''} ${r.notes || ''}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function addCreatorRight() {
+      const payload = {
+        clip_filename: document.getElementById("cr_file").value.trim(),
+        creator_handle: document.getElementById("cr_handle").value.trim(),
+        product: document.getElementById("cr_prod").value,
+        authorized_channels: document.getElementById("cr_chan").value,
+        expires_on: document.getElementById("cr_exp").value,
+        spark_or_whitelisting_code: document.getElementById("cr_code").value.trim(),
+      };
+      if (!payload.clip_filename || !payload.creator_handle) return showToast("请填写达人文件名和账号");
+      const res = await fetch("/api/studio/creator-rights", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        showToast("✅ 已登记达人授权台账");
+        document.getElementById("cr_file").value = "";
+        loadCreatorRights();
+      }
+    }
+
+    async function runGridSplit() {
+      const f = document.getElementById("g_file").files[0];
+      if (!f) return showToast("请先选择宫格大图");
+      const fd = new FormData();
+      fd.append("rows", document.getElementById("g_rows").value);
+      fd.append("cols", document.getElementById("g_cols").value);
+      fd.append("file", f);
+      const res = await fetch("/api/studio/grid-split", { method: "POST", body: fd });
+      const data = await res.json();
+      document.getElementById("g_result").innerHTML = (data.images || []).map((url, i) => `
+        <a href="${url}" download="grid_${i+1}.png" title="点击下载单图"><img src="${url}" /></a>
+      `).join("");
+      showToast(`✅ 成功切出 ${data.count} 张高清图，点击单图即可保存`);
+    }
+
+    loadOverview();
+  </script>
+</body>
+</html>

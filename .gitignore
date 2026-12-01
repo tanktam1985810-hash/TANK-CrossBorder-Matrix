@@ -17,6 +17,8 @@ output/rendered_mp4/
 output/carousels/
 output/_tts_sub_cache/
 output/_preview_frames/
+output/_studio_uploads/
+output/grid_splits/
 output/*.csv
 output/*.json
 assets/carousel_buckets/**/*.png

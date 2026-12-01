@@ -33,6 +33,7 @@ load_dotenv(ROOT_DIR / ".env")
 import batch_mix  # noqa: E402
 import compliance_checker  # noqa: E402
 import providers  # noqa: E402
+import studio_router  # noqa: E402
 import viral_radar  # noqa: E402
 
 DEFAULT_JIANYING_DIR = str(
@@ -60,6 +61,9 @@ app.add_middleware(
 RENDERED_DIR = ROOT_DIR / "output" / "rendered_mp4"
 RENDERED_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/files/rendered_mp4", StaticFiles(directory=str(RENDERED_DIR)), name="rendered_mp4")
+
+# 挂载 TANK跨境矩阵 Web Studio 可视化工作台（include_in_schema=False，不影响扣子 OpenAPI 插件定义）
+app.include_router(studio_router.router)
 
 
 def verify_token(authorization: str | None = Header(default=None)):
