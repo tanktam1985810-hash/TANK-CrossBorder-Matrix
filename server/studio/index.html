@@ -799,8 +799,9 @@
           kieBadge.className = "badge warn";
           kieBadge.textContent = "⚠️ 未配 KIE_API_KEY";
         }
-        document.getElementById("quotaBadge").textContent =
-          `今日AI钩子 ${data.quota.ai_hooks_used}/${data.quota.ai_hooks_limit}`;
+        const qUsed = data.quota.daily_ai_hooks_used ?? data.quota.ai_hooks_used ?? 0;
+        const qLim = data.quota.daily_ai_hooks_limit ?? data.quota.ai_hooks_limit ?? 15;
+        document.getElementById("quotaBadge").textContent = `今日AI钩子 ${qUsed}/${qLim}`;
 
         const selects = ["p_product", "ai_product", "up_product", "sl_product", "cr_prod"];
         selects.forEach(sid => {
