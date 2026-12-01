@@ -11,7 +11,12 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SERVER_DIR = ROOT_DIR / "server"
+SCRIPT_DIR = ROOT_DIR / "scripts"
+sys.path.insert(0, str(SCRIPT_DIR))
 sys.path.insert(0, str(SERVER_DIR))
+import env_bootstrap  # noqa: E402
+
+env_bootstrap.ensure_ffmpeg_in_path()
 
 
 def _lan_ip() -> str:

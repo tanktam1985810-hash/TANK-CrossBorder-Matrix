@@ -31,7 +31,10 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT_DIR = SCRIPT_DIR.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 import compliance_checker  # noqa: E402
+import env_bootstrap  # noqa: E402
 import tts_subtitle  # noqa: E402
+
+env_bootstrap.ensure_ffmpeg_in_path()
 
 PRODUCTS_CONFIG_FILE = ROOT_DIR / "products_config.json"
 DEFAULT_PRODUCTS = ["krill_oil", "focus_pouch", "sleep_gummies"]

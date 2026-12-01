@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 echo ========================================================
-echo   TANK CrossBorder Matrix - First-Time One-Click Setup
+echo   TANK CrossBorder Matrix - One-Click PC Setup (CN Fast)
 echo ========================================================
 set "PY=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
 if not exist "%PY%" (
@@ -26,13 +26,11 @@ where ffmpeg >nul 2>nul || (
   echo Installing FFmpeg via winget, please wait...
   winget install -e --id Gyan.FFmpeg --accept-package-agreements --accept-source-agreements --silent
 )
-echo [3/4] Installing Web Studio & Video Engine packages...
-"%PY%" -m pip install -U pip fastapi uvicorn python-multipart python-dotenv pydantic httpx pyJianYingDraft edge-tts pillow openpyxl numpy
-echo [4/4] Initializing multi-category assets folders...
+echo [3/4] Installing packages via Tsinghua mirror (fast in China)...
+set "PKGS=fastapi uvicorn python-multipart python-dotenv pydantic httpx pyJianYingDraft edge-tts pillow openpyxl numpy"
+"%PY%" -m pip install -U %PKGS% -i https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn || "%PY%" -m pip install -U %PKGS%
+echo [4/4] Initializing multi-category folders and running self-check...
 cd /d "%~dp0"
 "%PY%" -X utf8 "%~dp0scripts\batch_mix.py" --init
-echo.
-echo ========================================================
-echo   DONE! Now double-click 00_点我打开TANK跨境矩阵工作台.bat
-echo ========================================================
+"%PY%" -X utf8 "%~dp0scripts\self_check.py"
 pause

@@ -99,6 +99,14 @@ def main():
         "--max-overlap", ov_choice,
     ]
 
+    # 若新电脑刚下载 ZIP 尚未放入真实素材，友好提示是否先生成占位测试片跑通全流程
+    prod_asset_dir = ROOT_DIR / "assets" / product_code
+    has_clips = any(prod_asset_dir.glob("*/*.mp4")) or any(prod_asset_dir.glob("*/*.mov"))
+    if not has_clips:
+        use_demo = input(f"\n💡 检测到 [{product_code}] 素材库当前为空，是否自动生成测试占位素材先跑通体验？(Y/n，默认 Y): ").strip().lower()
+        if use_demo != "n":
+            cmd.append("--demo-if-empty")
+
     if engine_code == "jianying":
         draft_dir = DEFAULT_DRAFT_DIR
         if not draft_dir.exists():

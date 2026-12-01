@@ -13,10 +13,18 @@ TASTAKE 4K 长原片智能拆条与清晰度筛查工具 (auto_slice_pool.py)
 import argparse
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageFilter
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+import env_bootstrap  # noqa: E402
+
+env_bootstrap.ensure_ffmpeg_in_path()
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 STAGES = ["01_Hook", "02_Pain", "03_Product", "04_CTA"]
