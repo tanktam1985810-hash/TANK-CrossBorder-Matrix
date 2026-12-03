@@ -1,5 +1,7 @@
 # Python & 环境变量（严禁把真实 API Key 提交到 GitHub！）
 .env
+.update_config.json
+VERSION.txt
 __pycache__/
 *.py[cod]
 .venv/
@@ -19,6 +21,7 @@ output/_tts_sub_cache/
 output/_preview_frames/
 output/_studio_uploads/
 output/grid_splits/
+output/_releases/
 output/*.csv
 output/*.json
 assets/carousel_buckets/**/*.png

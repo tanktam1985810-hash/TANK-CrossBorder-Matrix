@@ -37,6 +37,7 @@ import batch_mix  # noqa: E402
 import compliance_checker  # noqa: E402
 import grid_splitter  # noqa: E402
 import kie_ai_hook  # noqa: E402
+import package_release  # noqa: E402
 import providers  # noqa: E402
 
 router = APIRouter(include_in_schema=False)
@@ -578,3 +579,133 @@ async def studio_grid_split(
         "count": len(out_paths),
         "images": [f"/media/grid/{out_folder_name}/{p.name}" for p in out_paths],
     }
+
+
+# -------------------- 8. 公司专属下载中心（免 GitHub、带口令保护） --------------------
+
+def _expected_download_key() -> str:
+    return os.getenv("TEAM_DOWNLOAD_KEY", "tank2026").strip()
+
+
+@router.get("/download", response_class=HTMLResponse)
+def studio_download_page():
+    ver = package_release.get_version_tag()
+    html = f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TANK跨境矩阵 · 团队安装包下载中心</title>
+  <style>
+    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+    body {{
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #f5f6fa;
+      color: #0f172a;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }}
+    .card {{
+      width: 100%;
+      max-width: 520px;
+      background: #ffffff;
+      border: 1px solid #e6e9f0;
+      border-radius: 22px;
+      padding: 34px 32px;
+      box-shadow: 0 18px 46px rgba(15, 23, 42, 0.08);
+    }}
+    .top {{ display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }}
+    .logo {{
+      width: 40px; height: 40px; border-radius: 12px;
+      background: linear-gradient(135deg, #111827, #4f46e5);
+      color: #fff; display: grid; place-items: center; font-size: 19px; font-weight: 800;
+    }}
+    h1 {{ font-size: 20px; font-weight: 800; letter-spacing: -0.2px; }}
+    .ver {{ font-size: 12px; color: #64748b; margin-top: 2px; }}
+    .desc {{ font-size: 13.5px; color: #475569; line-height: 1.65; margin-bottom: 22px; }}
+    label {{ display: block; font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 7px; }}
+    input {{
+      width: 100%; padding: 12px 14px; border: 1.5px solid #d5dce6; border-radius: 12px;
+      font-size: 14px; outline: none; margin-bottom: 12px;
+    }}
+    input:focus {{ border-color: #4f46e5; }}
+    button {{
+      width: 100%; padding: 13px 18px; border: none; border-radius: 12px;
+      background: linear-gradient(135deg, #111827, #4f46e5);
+      color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
+      box-shadow: 0 8px 20px rgba(79, 70, 229, 0.24);
+    }}
+    button:hover {{ filter: brightness(1.06); }}
+    .err {{ display: none; margin-top: 10px; font-size: 12.5px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 9px 12px; border-radius: 10px; }}
+    .steps {{
+      margin-top: 24px; padding-top: 20px; border-top: 1px solid #eef1f6;
+      display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: #334155;
+    }}
+    .step {{ display: flex; gap: 10px; align-items: flex-start; line-height: 1.55; }}
+    .num {{
+      width: 22px; height: 22px; border-radius: 7px; background: #eef2ff; color: #4f46e5;
+      font-size: 12px; font-weight: 800; display: inline-grid; place-items: center; flex-shrink: 0; margin-top: 1px;
+    }}
+    code {{ background: #f1f5f9; padding: 2px 6px; border-radius: 6px; font-size: 12px; color: #0f172a; }}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <div class="logo">T</div>
+      <div>
+        <h1>TANK跨境矩阵 · 同事安装包</h1>
+        <div class="ver">最新版本：{ver} · Windows 10/11 免梯子国内高速版</div>
+      </div>
+    </div>
+    <p class="desc">团队内部专用下载通道（免访问 GitHub）。内置合规防火墙、4K 自动拆条、TikTok 15s / Meta 长广告零重叠混剪与一键更新器。</p>
+    <label for="dlKey">团队下载口令</label>
+    <input id="dlKey" type="password" placeholder="请输入负责人提供的团队口令" onkeydown="if(event.key==='Enter') startDownload()" />
+    <button onclick="startDownload()">⬇️ 下载最新版安装包 (.zip)</button>
+    <div id="errBox" class="err"></div>
+
+    <div class="steps">
+      <div class="step"><span class="num">1</span><div>下载后右键解压到纯英文路径，例如 <code>D:\\TANK_CrossBorder_Matrix</code></div></div>
+      <div class="step"><span class="num">2</span><div>双击 <code>0_剪辑电脑首次安装点我.bat</code>（国内清华源高速安装，免重启，看到全绿体检即可用）</div></div>
+      <div class="step"><span class="num">3</span><div>日常双击 <code>2_点我批量生成剪映草稿或成片.bat</code> 或 <code>00_点我打开TANK跨境矩阵工作台.bat</code>；以后更新双击 <code>9_点我一键更新到最新版.bat</code></div></div>
+    </div>
+  </div>
+  <script>
+    async function startDownload() {{
+      const key = document.getElementById("dlKey").value.trim();
+      const err = document.getElementById("errBox");
+      err.style.display = "none";
+      if (!key) {{ err.textContent = "请输入团队下载口令"; err.style.display = "block"; return; }}
+      const url = "/download/tank-matrix.zip?key=" + encodeURIComponent(key);
+      try {{
+        const check = await fetch(url, {{ method: "HEAD" }});
+        if (!check.ok) {{
+          err.textContent = check.status === 403 ? "口令不正确，请向负责人确认后再试。" : "下载服务暂不可用（HTTP " + check.status + "）";
+          err.style.display = "block";
+          return;
+        }}
+        window.location.href = url;
+      }} catch (e) {{
+        err.textContent = "网络异常：" + e.message;
+        err.style.display = "block";
+      }}
+    }}
+  </script>
+</body>
+</html>"""
+    return HTMLResponse(content=html)
+
+
+@router.api_route("/download/tank-matrix.zip", methods=["GET", "HEAD"])
+def studio_download_zip(key: str = ""):
+    expected = _expected_download_key()
+    if expected and key.strip() != expected:
+        raise HTTPException(status_code=403, detail="团队下载口令无效（Invalid download key）")
+    zip_path, _, _ = package_release.build_clean_zip()
+    return FileResponse(
+        str(zip_path),
+        media_type="application/zip",
+        filename="TANK_CrossBorder_Matrix_TeamPack.zip",
+    )
