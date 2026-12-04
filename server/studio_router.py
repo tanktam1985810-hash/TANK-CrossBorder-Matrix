@@ -229,6 +229,162 @@ def studio_job_status(job_id: str):
     return job
 
 
+# -------------------- 0. 通版智能产品自动识别与脚本生成 --------------------
+
+CATEGORY_KEYWORDS = {
+    "supplements": [
+        "磷虾", "鱼油", "软糖", "维生素", "益生菌", "保健", "补剂", "褪黑素", "专注", "pouch", "krill",
+        "omega", "gummy", "gummies", "vitamin", "supplement", "probiotic", "collagen", "magnesium",
+        "ashwagandha", "creatine", "protein", "capsule", "softgel", "sleep", "melatonin", "mint tablet",
+    ],
+    "health_tech": [
+        "智能戒指", "手环", "手表", "助眠仪", "按摩", "筋膜枪", "理疗", "体态", "血压", "血氧", "红光",
+        "健康智能", "smart ring", "massager", "massage", "red light", "posture", "tracker", "wearable",
+        "wellness device", "sleep monitor", "heating pad", "neck massager", "tens",
+    ],
+    "digital_tech": [
+        "充电", "磁吸", "耳机", "音响", "键盘", "鼠标", "支架", "数据线", "移动电源", "充电宝", "数码",
+        "相机", "投影", "麦克风", "charger", "magsafe", "earbuds", "headphones", "power bank", "powerbank",
+        "keyboard", "mouse", "speaker", "cable", "usb", "gadget", "desk tech", "mic", "projector",
+    ],
+}
+
+CATEGORY_LABELS = {
+    "supplements": "膳食保健品（FDA/TK 严格合规）",
+    "health_tech": "健康智能硬件（防医疗器械误判）",
+    "digital_tech": "数码 3C 产品（防商标侵权与实测风）",
+    "general_ecom": "通用跨境好物（全类目合规）",
+}
+
+KNOWN_PRODUCT_ALIASES = [
+    (["磷虾", "krill", "2+1", "红宝石"], "krill_oil", "南极磷虾油", "supplements"),
+    (["专注", "focus", "pouch", "口含袋", "薄荷袋"], "focus_pouch", "Focus Pouch 专注小袋", "supplements"),
+    (["睡眠", "双舱", "sleep", "gumm", "褪黑素"], "sleep_gummies", "活力&睡眠双舱软糖", "supplements"),
+    (["智能戒指", "smart ring"], "smart_ring", "智能健康戒指", "health_tech"),
+    (["按摩", "筋膜枪", "massager"], "smart_massager", "智能便携按摩仪", "health_tech"),
+    (["磁吸", "充电宝", "快充", "magsafe", "charger"], "mag_charger", "磁吸快充数码配件", "digital_tech"),
+    (["耳机", "earbud", "headphone"], "wireless_earbuds", "无线蓝牙耳机", "digital_tech"),
+]
+
+
+def _auto_recognize_product(raw_text: str, channel: str = "tiktok_shop") -> dict[str, Any]:
+    """根据用户随意输入的中文/英文产品名、卖点或脚本，自动识别 SKU、所属品类、合规模式与可直接开拍的 15 秒英文草稿"""
+    text = (raw_text or "").strip()
+    low = text.lower()
+
+    # 1. 优先匹配本地已有配置或常见产品别名
+    cfg = batch_mix.load_products_config()
+    code = ""
+    display_name = ""
+    category = ""
+
+    for kws, alias_code, alias_name, alias_cat in KNOWN_PRODUCT_ALIASES:
+        if any(k in low for k in kws):
+            code, display_name, category = alias_code, alias_name, alias_cat
+            break
+
+    if not code:
+        for existing_code, meta in cfg.items():
+            cname = (meta.get("name") or "").lower()
+            if existing_code.lower() in low or (cname and cname.split(" ")[0] in low):
+                code = existing_code
+                display_name = meta.get("name", existing_code)
+                category = meta.get("category", "general_ecom")
+                break
+
+    # 2. 自动推断所属品类
+    if not category:
+        scores = {cat: sum(1 for k in kws if k in low) for cat, kws in CATEGORY_KEYWORDS.items()}
+        best_cat = max(scores, key=lambda k: scores[k])
+        category = best_cat if scores[best_cat] > 0 else "general_ecom"
+
+    # 3. 若是全新产品名，自动生成干净英文目录代号（支持中文输入自动转安全 ID）
+    if not code:
+        ascii_words = re.findall(r"[a-zA-Z0-9]+", text)
+        if ascii_words:
+            code = "_".join(ascii_words[:3]).lower()[:24]
+        else:
+            short_hash = uuid.uuid5(uuid.NAMESPACE_DNS, text or "default").hex[:6]
+            code = f"{category.split('_')[0]}_{short_hash}"
+        display_name = text.splitlines()[0][:24] if text else "通用新品"
+
+    # 确保目录与配置自动就绪（零手动配置！）
+    if code not in cfg:
+        cfg[code] = {
+            "name": display_name,
+            "category": category,
+            "default_channel": channel,
+            "default_hooks": [f"Why everyone is obsessed with {display_name}"],
+        }
+        (ROOT_DIR / "products_config.json").write_text(
+            json.dumps({"products": cfg}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        batch_mix.init_workspace([code])
+
+    pdir = ROOT_DIR / "assets" / code
+    total_clips = sum(
+        len(batch_mix.list_media(pdir / st, batch_mix.VIDEO_EXTS))
+        for st in ["01_Creator_Hook", "01_AI_Hook", "01_Hook", "02_Pain", "03_Product", "04_CTA", "05_Proof", "06_Offer"]
+    )
+    ai_unused = len([
+        p for p in batch_mix.list_media(pdir / "01_AI_Hook", batch_mix.VIDEO_EXTS)
+        if p.name not in batch_mix.load_usage_history(ROOT_DIR / "logs" / "used_combos.csv", code)["used_hooks_ever"]
+    ])
+
+    # 4. 自动给出合规英文草稿建议（按品类与渠道定制，15 秒精炼节奏）
+    cta_line = "Tap the orange cart below." if channel == "tiktok_shop" else "Tap Shop Now below to grab yours with our 30-day guarantee."
+    if code == "krill_oil":
+        sug_banner = "Stop swallowing giant fishy pills"
+        sug_vo = f"Every TasTake box packs thirty tear-and-go daily pouches with two chewable ruby-red krill oil softgels plus one fresh mint tablet, zero fishy burps. {cta_line}"
+    elif code == "focus_pouch":
+        sug_banner = "100% Nicotine-Free Desk Focus Swap"
+        sug_vo = f"I ditched pricey afternoon coffee for this pocket-sized focus pouch. Twenty clean pouches per tin, 100% nicotine-free and caffeine-free for smooth daily focus. {cta_line}"
+    elif code == "sleep_gummies":
+        sug_banner = "One twist jar: day energy + calm night"
+        sug_vo = f"Why keep two cluttered bottles? This dual-chamber twist jar holds thirty daytime vitality gummies on top and thirty melatonin-free nighttime gummies below, so zero morning grogginess. {cta_line}"
+    elif category == "health_tech":
+        sug_banner = "The smartest daily wellness upgrade"
+        sug_vo = f"I stopped guessing my daily routine once I tried this sleek smart wellness gadget. Lightweight, super comfortable all day, and designed for effortless lifestyle tracking. {cta_line}"
+    elif category == "digital_tech":
+        sug_banner = "One upgrade replacing three messy gadgets"
+        sug_vo = f"Watch how clean my desk and travel bag look after switching to this compact tech upgrade. Fast, reliable, and built for everyday convenience without the clutter. {cta_line}"
+    else:
+        sug_banner = "Why everyone is switching to this"
+        sug_vo = f"I honestly did not expect to use this every single day, yet here we are. Super clean design, effortless to carry, and worth every penny. {cta_line}"
+
+    # 若用户本身输入的就是一段英文口播（含较多英文字母），直接保留作为口播并做合规检测
+    ascii_ratio = sum(1 for ch in text if ch.isascii() and ch.isalpha()) / max(1, len(text))
+    is_english_script = ascii_ratio > 0.45 and len(text.split()) >= 8
+    check_target = text if is_english_script else sug_vo
+    findings = compliance_checker.check_text(check_target, category=category, channel=channel)
+    fatal = [f for f in findings if "致命" in f["level"]]
+
+    return {
+        "product_code": code,
+        "display_name": display_name,
+        "category": category,
+        "category_label": CATEGORY_LABELS.get(category, category),
+        "channel": channel,
+        "total_clips": total_clips,
+        "unused_ai_hooks": ai_unused,
+        "is_english_script": is_english_script,
+        "suggested_banner": sug_banner,
+        "suggested_vo": text if is_english_script else sug_vo,
+        "compliance_passed": len(fatal) == 0,
+        "compliance_findings": findings,
+    }
+
+
+class StudioRecognizeReq(BaseModel):
+    query: str = Field(..., min_length=1)
+    channel: str = Field(default="tiktok_shop")
+
+
+@router.post("/api/studio/recognize")
+def studio_recognize(req: StudioRecognizeReq):
+    return _auto_recognize_product(req.query, channel=req.channel)
+
+
 # -------------------- 1. 合规检测 --------------------
 
 class StudioComplianceReq(BaseModel):
@@ -268,6 +424,7 @@ class StudioProduceReq(BaseModel):
     category: str = Field(default="")
     channel: str = Field(default="")
     draft_dir: str = Field(default="")
+    demo_if_empty: bool = Field(default=False)
 
 
 @router.post("/api/studio/produce")
@@ -293,6 +450,7 @@ def studio_produce(req: StudioProduceReq):
             combos = batch_mix.build_unique_combos(
                 product=req.product,
                 count=req.count,
+                demo_if_empty=req.demo_if_empty,
                 max_overlap=req.max_overlap,
                 prefer_ai_hook=(req.hook_source != "real"),
                 scene_tag=req.scene_tag,

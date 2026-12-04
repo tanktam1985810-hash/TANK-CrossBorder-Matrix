@@ -101,6 +101,12 @@ def main():
             updated += 1
 
     new_ver = (ROOT_DIR / "VERSION.txt").read_text(encoding="utf-8").splitlines()[1] if (ROOT_DIR / "VERSION.txt").exists() else "最新版"
+    try:
+        sys.path.insert(0, str(ROOT_DIR / "scripts"))
+        import create_desktop_shortcut  # noqa: E402
+        create_desktop_shortcut.create_shortcut()
+    except Exception:
+        pass
     print("\n" + "=" * 60)
     print(f"🎉 更新完成！已更新 {updated} 个程序文件（完整保留 {skipped} 项本地素材/配置）")
     print(f"✅ 最新版本：{new_ver}")

@@ -97,6 +97,13 @@ def check_text(
         active_rules.extend(HEALTH_TECH_RULES)
     elif category == "digital_tech":
         active_rules.extend(DIGITAL_TECH_RULES)
+    elif category == "general_ecom":
+        # 通用跨境电商品类（家居/美妆/服饰/日用等）：防医疗夸大 + 防侵权仿品
+        active_rules.extend(DIGITAL_TECH_RULES)
+        active_rules.append(
+            (r"\b(cure|cures|treat|treats|prevent|prevents|fda\s*approved|100%\s*works|miracle)\b",
+             "🔴 致命", "通用红线-医疗或绝对夸大", "普通跨境商品严禁医疗疗效或绝对化承诺", "改为真实体验与功能演示描述")
+        )
     else:
         active_rules.extend(COMPLIANCE_RULES)
 

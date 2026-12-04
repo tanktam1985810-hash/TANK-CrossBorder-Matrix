@@ -32,5 +32,6 @@ set "PKGS=fastapi uvicorn python-multipart python-dotenv pydantic httpx pyJianYi
 echo [4/4] Initializing multi-category folders and running self-check...
 cd /d "%~dp0"
 "%PY%" -X utf8 "%~dp0scripts\batch_mix.py" --init
+"%PY%" -X utf8 "%~dp0scripts\create_desktop_shortcut.py"
 "%PY%" -X utf8 "%~dp0scripts\self_check.py"
 pause
