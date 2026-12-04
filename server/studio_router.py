@@ -238,8 +238,8 @@ CATEGORY_KEYWORDS = {
         "ashwagandha", "creatine", "protein", "capsule", "softgel", "sleep", "melatonin", "mint tablet",
     ],
     "health_tech": [
-        "智能戒指", "手环", "手表", "助眠仪", "按摩", "筋膜枪", "理疗", "体态", "血压", "血氧", "红光",
-        "健康智能", "smart ring", "massager", "massage", "red light", "posture", "tracker", "wearable",
+        "智能戒指", "监测戒指", "戒指", "手环", "手表", "助眠仪", "按摩", "筋膜枪", "理疗", "体态", "血压", "血氧", "红光",
+        "健康监测", "智能健康", "健康智能", "smart ring", "massager", "massage", "red light", "posture", "tracker", "wearable",
         "wellness device", "sleep monitor", "heating pad", "neck massager", "tens",
     ],
     "digital_tech": [
@@ -260,7 +260,7 @@ KNOWN_PRODUCT_ALIASES = [
     (["磷虾", "krill", "2+1", "红宝石"], "krill_oil", "南极磷虾油", "supplements"),
     (["专注", "focus", "pouch", "口含袋", "薄荷袋"], "focus_pouch", "Focus Pouch 专注小袋", "supplements"),
     (["睡眠", "双舱", "sleep", "gumm", "褪黑素"], "sleep_gummies", "活力&睡眠双舱软糖", "supplements"),
-    (["智能戒指", "smart ring"], "smart_ring", "智能健康戒指", "health_tech"),
+    (["智能戒指", "监测戒指", "健康戒指", "smart ring"], "smart_ring", "智能健康戒指", "health_tech"),
     (["按摩", "筋膜枪", "massager"], "smart_massager", "智能便携按摩仪", "health_tech"),
     (["磁吸", "充电宝", "快充", "magsafe", "charger"], "mag_charger", "磁吸快充数码配件", "digital_tech"),
     (["耳机", "earbud", "headphone"], "wireless_earbuds", "无线蓝牙耳机", "digital_tech"),
