@@ -267,8 +267,8 @@ KNOWN_PRODUCT_ALIASES = [
 ]
 
 
-def _auto_recognize_product(raw_text: str, channel: str = "tiktok_shop") -> dict[str, Any]:
-    """根据用户随意输入的中文/英文产品名、卖点或脚本，自动识别 SKU、所属品类、合规模式与可直接开拍的 15 秒英文草稿"""
+def _auto_recognize_product(raw_text: str, channel: str = "tiktok_shop", variant: int = 0) -> dict[str, Any]:
+    """根据用户随意输入的中文/英文产品名、卖点或脚本，自动识别 SKU、所属品类、合规模式与多角度 15 秒英文草稿"""
     text = (raw_text or "").strip()
     low = text.lower()
 
@@ -331,26 +331,61 @@ def _auto_recognize_product(raw_text: str, channel: str = "tiktok_shop") -> dict
         if p.name not in batch_mix.load_usage_history(ROOT_DIR / "logs" / "used_combos.csv", code)["used_hooks_ever"]
     ])
 
-    # 4. 自动给出合规英文草稿建议（按品类与渠道定制，15 秒精炼节奏）
-    cta_line = "Tap the orange cart below." if channel == "tiktok_shop" else "Tap Shop Now below to grab yours with our 30-day guarantee."
-    if code == "krill_oil":
-        sug_banner = "Stop swallowing giant fishy pills"
-        sug_vo = f"Every TasTake box packs thirty tear-and-go daily pouches with two chewable ruby-red krill oil softgels plus one fresh mint tablet, zero fishy burps. {cta_line}"
-    elif code == "focus_pouch":
-        sug_banner = "100% Nicotine-Free Desk Focus Swap"
-        sug_vo = f"I ditched pricey afternoon coffee for this pocket-sized focus pouch. Twenty clean pouches per tin, 100% nicotine-free and caffeine-free for smooth daily focus. {cta_line}"
-    elif code == "sleep_gummies":
-        sug_banner = "One twist jar: day energy + calm night"
-        sug_vo = f"Why keep two cluttered bottles? This dual-chamber twist jar holds thirty daytime vitality gummies on top and thirty melatonin-free nighttime gummies below, so zero morning grogginess. {cta_line}"
-    elif category == "health_tech":
-        sug_banner = "The smartest daily wellness upgrade"
-        sug_vo = f"I stopped guessing my daily routine once I tried this sleek smart wellness gadget. Lightweight, super comfortable all day, and designed for effortless lifestyle tracking. {cta_line}"
-    elif category == "digital_tech":
-        sug_banner = "One upgrade replacing three messy gadgets"
-        sug_vo = f"Watch how clean my desk and travel bag look after switching to this compact tech upgrade. Fast, reliable, and built for everyday convenience without the clutter. {cta_line}"
-    else:
-        sug_banner = "Why everyone is switching to this"
-        sug_vo = f"I honestly did not expect to use this every single day, yet here we are. Super clean design, effortless to carry, and worth every penny. {cta_line}"
+    # 4. 每个品类提供 3 套高转化合规英文角度（痛点对比 / 日常融入 / 成分与实测验货），支持前端「换一版」轮换！
+    cta = "Tap the orange cart below." if channel == "tiktok_shop" else "Tap Shop Now below with our 30-day guarantee."
+    angle_bank = {
+        "krill_oil": [
+            ("痛点对比风", "Stop swallowing giant fishy pills",
+             f"Every TasTake box packs thirty tear-and-go daily pouches with two chewable ruby-red krill oil softgels plus one fresh mint tablet, zero fishy burps. {cta}"),
+            ("职场日常风", "Best desk wellness upgrade (2+1)",
+             f"I used to skip my omega-three every morning until I kept one TasTake daily pack by my desk. Two ruby-red chewable softgels plus one mint tablet for clean breath. {cta}"),
+            ("成分验货风", "Why I switched to ruby-red krill oil",
+             f"Look at the back of TasTake Antarctic Krill Oil: phospholipids, EPA, DHA, and natural astaxanthin in thirty pocket-sized packs, cGMP certified. {cta}"),
+        ],
+        "focus_pouch": [
+            ("算账平替风", "100% Nicotine-Free Desk Focus Swap",
+             f"I ditched pricey afternoon coffee for this pocket-sized focus pouch. Twenty clean pouches per tin, 100% nicotine-free and caffeine-free for smooth daily focus. {cta}"),
+            ("午后提神风", "Zero crash, zero nicotine, 20 pouches",
+             f"When the 2pm desk slump hits, I just pop open my TasTake focus tin. Zero tobacco, zero nicotine, zero sugar, just crisp botanical focus anywhere. {cta}"),
+            ("三口味开箱风", "Pick your flavor: Mint, Citrus, Wintergreen",
+             f"Most tins only give you fifteen pouches—TasTake packs twenty clean, 100% nicotine-free focus pouches in three crisp flavors. {cta}"),
+        ],
+        "sleep_gummies": [
+            ("双舱黑科技风", "One twist jar: day energy + calm night",
+             f"Why keep two cluttered bottles? This dual-chamber twist jar holds thirty daytime vitality gummies on top and thirty melatonin-free nighttime gummies below. {cta}"),
+            ("睡前仪式风", "My 10pm wind-down with zero grogginess",
+             f"Phone face down, warm lamp on, and two tasty melatonin-free gummies from the bottom chamber so I wake up feeling clear and refreshed. {cta}"),
+            ("差旅便携风", "Two routines, one sleek travel jar",
+             f"Packing for trips got so much easier once I swapped two bulky bottles for one TasTake dual-chamber jar—daytime vitality on top, gentle nighttime wind-down below. {cta}"),
+        ],
+        "health_tech": [
+            ("日常追踪风", "The smartest daily wellness upgrade",
+             f"I stopped guessing my daily routine once I tried this sleek smart wellness gadget. Lightweight, super comfortable all day, and built for effortless lifestyle tracking. {cta}"),
+            ("反套路真香风", "I thought smart wearables were all hype",
+             f"Honestly I hated bulky gadgets until this ultra-light wellness tracker fit right into my day and night routine with multi-day battery life. {cta}"),
+            ("送礼质感风", "The cleanest wellness gift of the year",
+             f"Minimalist design, whisper-quiet comfort, and clean daily insights right on your phone—this is the one wellness upgrade I actually wear every day. {cta}"),
+        ],
+        "digital_tech": [
+            ("桌面极简风", "One upgrade replacing three messy gadgets",
+             f"Watch how clean my desk and travel bag look after switching to this compact tech upgrade. Fast, reliable, and built for everyday convenience without the clutter. {cta}"),
+            ("出差便携风", "Why my travel tech pouch is half the size",
+             f"I used to carry tangled cables everywhere. Now this single pocket-sized gadget handles my daily setup in seconds—clean, fast, and travel-ready. {cta}"),
+            ("实测爽感风", "The desk gadget I use ten times a day",
+             f"Snap it on and you are instantly ready to go. Solid build quality, clean minimalist finish, and genuinely saves time every single morning. {cta}"),
+        ],
+        "general_ecom": [
+            ("真香口碑风", "Why everyone is switching to this",
+             f"I honestly did not expect to use this every single day, yet here we are. Super clean design, effortless to carry, and worth every penny. {cta}"),
+            ("痛点解决风", "Finally a cleaner everyday upgrade",
+             f"I was tired of bulky, frustrating alternatives until I tried this sleek upgrade. Simple to use right out of the box and built to last. {cta}"),
+            ("开箱种草风", "Unboxing my favorite find this month",
+             f"Look at the build quality straight out of the box. Thoughtful details, zero clutter, and it instantly upgraded my daily routine. {cta}"),
+        ],
+    }
+
+    bank = angle_bank.get(code) or angle_bank.get(category) or angle_bank["general_ecom"]
+    angle_name, sug_banner, sug_vo = bank[variant % len(bank)]
 
     # 若用户本身输入的就是一段英文口播（含较多英文字母），直接保留作为口播并做合规检测
     ascii_ratio = sum(1 for ch in text if ch.isascii() and ch.isalpha()) / max(1, len(text))
@@ -365,6 +400,8 @@ def _auto_recognize_product(raw_text: str, channel: str = "tiktok_shop") -> dict
         "category": category,
         "category_label": CATEGORY_LABELS.get(category, category),
         "channel": channel,
+        "angle_name": angle_name,
+        "variant": variant % len(bank),
         "total_clips": total_clips,
         "unused_ai_hooks": ai_unused,
         "is_english_script": is_english_script,
@@ -378,11 +415,22 @@ def _auto_recognize_product(raw_text: str, channel: str = "tiktok_shop") -> dict
 class StudioRecognizeReq(BaseModel):
     query: str = Field(..., min_length=1)
     channel: str = Field(default="tiktok_shop")
+    variant: int = Field(default=0, ge=0, le=10)
 
 
 @router.post("/api/studio/recognize")
 def studio_recognize(req: StudioRecognizeReq):
-    return _auto_recognize_product(req.query, channel=req.channel)
+    return _auto_recognize_product(req.query, channel=req.channel, variant=req.variant)
+
+
+@router.delete("/api/studio/rendered/{filename}")
+def studio_delete_rendered(filename: str):
+    safe = Path(filename).name
+    target = ROOT_DIR / "output" / "rendered_mp4" / safe
+    if not target.exists():
+        raise HTTPException(status_code=404, detail="视频不存在")
+    target.unlink()
+    return {"deleted": True, "filename": safe}
 
 
 # -------------------- 1. 合规检测 --------------------
