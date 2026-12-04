@@ -46,9 +46,10 @@ AUDIO_DIRS = ["05_VO", "06_BGM"]
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".mkv"}
 AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac"}
 ASPECT_MAP = {
-    "9:16": (1080, 1920),  # TikTok / IG Reels / FB Reels
+    "9:16": (1080, 1920),  # TikTok / IG Reels / FB Reels / YouTube Shorts
     "4:5": (1080, 1350),   # Meta Feed 信息流黄金竖图比例
     "1:1": (1080, 1080),   # Meta 通用方图比例
+    "16:9": (1920, 1080),  # YouTube 横屏 1080p 标准画幅
 }
 
 
@@ -599,8 +600,9 @@ def build_unique_combos(
     return selected
 
 
-def export_jianying_or_capcut(combos: list[dict], engine: str, draft_dir: str):
-    """调用 pyJianYingDraft / pyCapCut 批量生成可二次编辑的草稿"""
+def export_jianying_or_capcut(combos: list[dict], engine: str, draft_dir: str, aspect: str = "9:16"):
+    """调用 pyJianYingDraft / pyCapCut 批量生成可二次编辑的草稿（自适应 9:16 / 4:5 / 16:9 画幅）"""
+    out_w, out_h = ASPECT_MAP.get(aspect, (1080, 1920))
     if engine == "capcut":
         try:
             import pyCapCut as draft
@@ -628,8 +630,8 @@ def export_jianying_or_capcut(combos: list[dict], engine: str, draft_dir: str):
 
     for item in combos:
         draft_name = item["video_id"]
-        # 创建 9:16 竖屏草稿 (1080x1920)
-        script = draft_folder.create_draft(draft_name, 1080, 1920, allow_replace=True)
+        # 按所选画幅创建草稿（9:16 / 4:5 / 16:9）
+        script = draft_folder.create_draft(draft_name, out_w, out_h, allow_replace=True)
         video_track = add_track_compat(script, draft.TrackType.video, "main_video")
         text_track = add_track_compat(script, draft.TrackType.text, "hook_text")
         vo_track = add_track_compat(script, draft.TrackType.audio, "vo_track") if item["vo"] else None
@@ -704,6 +706,166 @@ def _probe_video_meta(clip_path: Path) -> tuple[float, bool]:
     return dur, has_audio
 
 
+def export_talking_head_edit(
+    a_roll_path: Path,
+    product: str,
+    aspect: str = "9:16",
+    target_duration: int = 0,
+    hook_banner: str = "",
+    subtitle_script: str = "",
+    burn_subtitles: bool = True,
+    scene_tag: str = "",
+    demo_if_empty: bool = False,
+) -> dict:
+    """
+    口播剪辑引擎（Talking-Head A-Roll + 自动穿插产品 B-Roll 切镜）：
+      - 完整保留真人口播原声不断流（+ 广电级 loudnorm=-14 LUFS）；
+      - 按美区爆款节奏自动穿插产品实拍 B-Roll 画面（如 0~3.5s 真人口播 -> 3.5~6.5s 产品特写 -> 6.5~9.5s 切回口播 -> 9.5~12.5s 产品演示 -> 结尾口播）；
+      - 支持 9:16（TikTok/Reels）、4:5（Meta Feed）与 16:9（YouTube 横屏）全画幅输出！
+    """
+    if not shutil.which("ffmpeg"):
+        raise RuntimeError("本机未检测到 FFmpeg，无法执行口播剪辑。")
+    if not a_roll_path.exists():
+        raise FileNotFoundError(f"口播原片不存在：{a_roll_path}")
+
+    out_w, out_h = ASPECT_MAP.get(aspect, (1080, 1920))
+    a_dur, a_has_audio = _probe_video_meta(a_roll_path)
+    total_sec = min(a_dur, float(target_duration)) if target_duration > 0 else a_dur
+    total_sec = max(3.5, round(total_sec, 2))
+
+    if demo_if_empty:
+        ensure_demo_assets_if_empty(product)
+
+    # 收集该产品的实拍 B-Roll 池（避开口播原片本身，按场景标签优先）
+    prod_dir = ROOT_DIR / "assets" / product
+    b_pool: list[Path] = []
+    for st in ("03_Product", "02_Pain", "04_CTA", "05_Proof", "06_Offer", "01_Hook"):
+        b_pool.extend(list_media(prod_dir / st, VIDEO_EXTS))
+    b_pool = [p for p in b_pool if p.resolve() != a_roll_path.resolve()]
+    b_pool.sort(key=lambda p: (_scene_match_tier(p.name, scene_tag), random.random()))
+
+    # 规划 A-Roll 与 B-Roll 穿插时间轴（每段 2.2~3.2 秒，防枯燥）
+    # 短口播(<9s)自动压缩切镜步长，确保至少穿插 1 段产品 B-Roll 特写；长口播(>=9s)保持 3.2s 开篇 -> 2.8s 交替 -> A-Roll 收口
+    segments: list[tuple[str, float, float, Path]] = []
+    t = 0.0
+    b_idx = 0
+    step_no = 0
+    short_mode = total_sec < 9.0
+    first_a = min(2.2, round(total_sec * 0.40, 2)) if short_mode else 3.2
+    b_step = 2.0 if short_mode else 2.8
+    a_step = 2.2 if short_mode else 2.8
+    while t < total_sec - 0.35:
+        rem = round(total_sec - t, 2)
+        if step_no == 0:
+            dur = min(first_a, rem)
+            segments.append(("A", round(t, 2), round(t + dur, 2), a_roll_path))
+        elif b_pool and (step_no % 2 == 1) and (b_idx == 0 or rem > (a_step + 1.0)):
+            b_clip = b_pool[b_idx % len(b_pool)]
+            b_idx += 1
+            b_real, _ = _probe_video_meta(b_clip)
+            max_b = min(b_step, round(rem * 0.65, 2) if (short_mode and rem >= 2.2) else rem)
+            dur = min(max_b, max(1.0, b_real - 0.1))
+            segments.append(("B", round(t, 2), round(t + dur, 2), b_clip))
+        else:
+            dur = rem if rem <= (a_step + 1.0) else min(a_step, rem)
+            segments.append(("A", round(t, 2), round(t + dur, 2), a_roll_path))
+        t = round(t + dur, 2)
+        step_no += 1
+
+    out_dir = ROOT_DIR / "output" / "rendered_mp4"
+    tmp_dir = ROOT_DIR / "output" / "_tts_sub_cache"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    video_id = f"TANK_talk_{product}_{ts}"
+    out_path = out_dir / f"{video_id}.mp4"
+
+    # 可选字幕（若提供了口播文案或大字报标题，自动按总时长均匀分布字幕并烧录）
+    ass_path: Path | None = None
+    if burn_subtitles and (hook_banner.strip() or subtitle_script.strip()):
+        cues = []
+        if subtitle_script.strip():
+            chunks = tts_subtitle._split_script_into_chunks(subtitle_script.strip(), words_per_chunk=6)
+            step = total_sec / max(1, len(chunks))
+            cues = [(i * step, (i + 1) * step, ch) for i, ch in enumerate(chunks)]
+        ass_path = tmp_dir / f"{video_id}.ass"
+        tts_subtitle.build_tiktok_ass(
+            ass_path,
+            hook_text=hook_banner.strip(),
+            subtitle_cues=cues,
+            hook_duration=min(3.5, total_sec),
+            theme_idx=0,
+            play_res_x=out_w,
+            play_res_y=out_h,
+        )
+
+    # 拼装 FFmpeg：0 号输入永远是 A-Roll（提供连续完整原声 + A-Roll 画面切片），后续输入是各段 B-Roll
+    inputs = ["-t", f"{total_sec:.2f}", "-i", str(a_roll_path)]
+    b_input_map: dict[int, int] = {}
+    next_in_idx = 1
+    for i, (kind, st_t, ed_t, path) in enumerate(segments):
+        if kind == "B":
+            seg_dur = max(0.5, round(ed_t - st_t, 2))
+            inputs.extend(["-t", f"{seg_dur:.2f}", "-i", str(path)])
+            b_input_map[i] = next_in_idx
+            next_in_idx += 1
+
+    filter_parts: list[str] = []
+    concat_streams: list[str] = []
+    for i, (kind, st_t, ed_t, path) in enumerate(segments):
+        if kind == "A":
+            filter_parts.append(
+                f"[0:v]trim=start={st_t:.2f}:end={ed_t:.2f},setpts=PTS-STARTPTS,"
+                f"scale={out_w}:{out_h}:force_original_aspect_ratio=increase,crop={out_w}:{out_h},setsar=1,fps=30[v{i}]"
+            )
+        else:
+            in_i = b_input_map[i]
+            filter_parts.append(
+                f"[{in_i}:v]setpts=PTS-STARTPTS,"
+                f"scale={out_w}:{out_h}:force_original_aspect_ratio=increase,crop={out_w}:{out_h},setsar=1,fps=30[v{i}]"
+            )
+        concat_streams.append(f"[v{i}]")
+
+    n = len(segments)
+    if burn_subtitles and ass_path and ass_path.exists():
+        escaped_ass = _escape_ffmpeg_ass_path(ass_path)
+        filter_parts.append(f"{''.join(concat_streams)}concat=n={n}:v=1:a=0[vcat]")
+        filter_parts.append(f"[vcat]ass='{escaped_ass}'[vout]")
+    else:
+        filter_parts.append(f"{''.join(concat_streams)}concat=n={n}:v=1:a=0[vout]")
+
+    cmd = ["ffmpeg", "-y", *inputs]
+    audio_map = []
+    if a_has_audio:
+        filter_parts.append(
+            f"[0:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:{total_sec:.2f},"
+            f"asetpts=PTS-STARTPTS,loudnorm=I=-14:TP=-1.5:LRA=11[aout]"
+        )
+        audio_map = ["-map", "[aout]", "-c:a", "aac", "-shortest"]
+
+    cmd.extend([
+        "-filter_complex", ";".join(filter_parts),
+        "-map", "[vout]",
+        *audio_map,
+        "-c:v", "libx264", "-preset", "fast", "-crf", "21",
+        "-pix_fmt", "yuv420p",
+        str(out_path),
+    ])
+
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"口播混剪渲染失败：{res.stderr[-350:]}")
+
+    used_clips = [f"{kind}:{p.name}" for kind, _, _, p in segments]
+    return {
+        "video_id": video_id,
+        "output_path": str(out_path),
+        "duration": total_sec,
+        "aspect": aspect,
+        "clips": used_clips,
+    }
+
+
 def export_ffmpeg(
     combos: list[dict],
     vo_script: str = "",
@@ -714,6 +876,7 @@ def export_ffmpeg(
     aspect: str = "9:16",
     category: str = "supplements",
     channel: str = "tiktok_shop",
+    target_duration: int = 0,
 ):
     """直接用 FFmpeg 批量拼装并加入微弱防查重扰动 + 自动英文配音(TTS) + 多画幅安全区字幕，支持 9:16 / 4:5 / 1:1 成片"""
     if not shutil.which("ffmpeg"):
@@ -766,10 +929,15 @@ def export_ffmpeg(
                     play_res_x=out_w,
                     play_res_y=out_h,
                 )
-                # 若任意一段实拍切分时长 > 3.6s，则自动从素材库补抽全新不相邻实拍镜头快切，彻底禁止原地循环！
+                # 若任意一段实拍切分时长 > 3.6s 或指定了目标时长（如 30/45/60s），自动补抽全新不相邻实拍镜头快切，彻底禁止原地循环！
+                eff_span = 0.0
                 if auto_vo_path and auto_vo_path.exists():
-                    vo_dur, _ = _probe_video_meta(auto_vo_path)
-                    desired_body_cnt = max(tts_clip_cnt, int(vo_dur // 3.0) + 1)
+                    eff_span, _ = _probe_video_meta(auto_vo_path)
+                elif target_duration > 0:
+                    eff_span = max(8.0, float(target_duration) - (hook_dur if use_native_hook_audio else 0.0))
+
+                if eff_span > 0:
+                    desired_body_cnt = max(tts_clip_cnt, int(eff_span // 3.0) + 1)
                     if desired_body_cnt > tts_clip_cnt:
                         prod_dir = ROOT_DIR / "assets" / item["product"]
                         pool_extra = []
@@ -777,18 +945,19 @@ def export_ffmpeg(
                             pool_extra.extend(list_media(prod_dir / st, VIDEO_EXTS))
                         cur_scene = item.get("scene_tag", "")
                         pool_extra.sort(key=lambda p: (_scene_match_tier(p.name, cur_scene), random.random()))
-                        for extra_clip in pool_extra:
-                            if len(render_clips) >= (desired_body_cnt + (1 if use_native_hook_audio else 0)):
-                                break
-                            if any(extra_clip.name == rc.name for rc in render_clips):
-                                continue
-                            if _has_same_or_adjacent_take(render_clips + [extra_clip]):
-                                continue
-                            render_clips.append(extra_clip)
+                        # 第一轮严格不相邻，若 45s/60s 镜头需求量大且库存不足，再放宽相邻检查仅保证不同文件
+                        for strict_adj in (True, False):
+                            for extra_clip in pool_extra:
+                                if len(render_clips) >= (desired_body_cnt + (1 if use_native_hook_audio else 0)):
+                                    break
+                                if any(extra_clip.name == rc.name for rc in render_clips):
+                                    continue
+                                if strict_adj and _has_same_or_adjacent_take(render_clips + [extra_clip]):
+                                    continue
+                                render_clips.append(extra_clip)
                         new_body_cnt = (len(render_clips) - 1) if use_native_hook_audio else len(render_clips)
                         if new_body_cnt != tts_clip_cnt:
-                            # 按新的快切镜头数重算语义切点，确保每段实拍严格在 2.0~3.5 秒内绝不循环
-                            step_sec = round(vo_dur / new_body_cnt, 2)
+                            step_sec = round(eff_span / new_body_cnt, 2)
                             body_cuts = [max(1.5, step_sec) for _ in range(new_body_cnt)]
 
                 if use_native_hook_audio and len(body_cuts) == len(render_clips) - 1:
@@ -900,8 +1069,9 @@ def main():
                         help="输出模式：plan(仅出防重排期表) / jianying / capcut / ffmpeg")
     parser.add_argument("--format", dest="ad_format", choices=["tiktok_15s", "meta_long"], default="tiktok_15s",
                         help="广告片型：tiktok_15s（15秒短平快）| meta_long（30-60秒独立站 Meta 直效长广告）")
-    parser.add_argument("--aspect", choices=["9:16", "4:5", "1:1"], default="9:16",
-                        help="输出画幅：9:16（TikTok/Reels）| 4:5（Meta Feed 黄金竖图）| 1:1（Meta 方图）")
+    parser.add_argument("--aspect", choices=["9:16", "4:5", "1:1", "16:9"], default="9:16",
+                        help="输出画幅：9:16（TikTok/Reels）| 4:5（Meta Feed）| 1:1（方图）| 16:9（YouTube 横屏）")
+    parser.add_argument("--target-duration", type=int, default=0, help="目标成片时长（秒，如 15/30/45/60，0 表示自动按口播时长）")
     parser.add_argument("--hook-source", choices=["auto", "creator", "ai", "real"], default="auto",
                         help="开头来源：auto（优先达人授权 > AI独占 > 实拍）| creator（强制达人真人混剪）| ai | real")
     parser.add_argument("--category", choices=["", "supplements", "health_tech", "digital_tech"], default="",
@@ -976,7 +1146,7 @@ def main():
         })
 
     if args.engine in {"jianying", "capcut"}:
-        export_jianying_or_capcut(combos, args.engine, args.draft_dir)
+        export_jianying_or_capcut(combos, args.engine, args.draft_dir, aspect=args.aspect)
     elif args.engine == "ffmpeg":
         export_ffmpeg(
             combos,
@@ -988,6 +1158,7 @@ def main():
             aspect=args.aspect,
             category=eff_category,
             channel=eff_channel,
+            target_duration=args.target_duration,
         )
 
     # 写入本次排期表 & 永久防重库

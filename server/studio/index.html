@@ -408,19 +408,20 @@
     }
     .format-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-      margin-bottom: 20px;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 9px;
+      margin-bottom: 14px;
     }
     .fmt-card {
       border: 1.5px solid var(--border);
       background: #ffffff;
-      border-radius: 14px;
-      padding: 13px 14px;
+      border-radius: 13px;
+      padding: 11px 10px;
       cursor: pointer;
       display: flex;
-      align-items: center;
-      gap: 12px;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
       text-align: left;
       transition: all 0.18s ease;
     }
@@ -428,12 +429,12 @@
     .fmt-card.active {
       border-color: var(--brand);
       background: linear-gradient(180deg, #ffffff 0%, #f5f7ff 100%);
-      box-shadow: 0 4px 14px rgba(79, 70, 229, 0.12);
+      box-shadow: 0 4px 14px rgba(79, 70, 229, 0.13);
     }
     .ratio-box {
-      width: 34px;
-      height: 34px;
-      border-radius: 9px;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
       background: #f1f5f9;
       display: grid;
       place-items: center;
@@ -441,8 +442,67 @@
       color: var(--ink-2);
     }
     .fmt-card.active .ratio-box { background: var(--brand); color: #fff; }
-    .fmt-t { font-size: 13px; font-weight: 700; color: var(--ink); }
-    .fmt-s { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .fmt-t { font-size: 12.5px; font-weight: 700; color: var(--ink); line-height: 1.2; }
+    .fmt-s { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.25; }
+
+    /* 时长 + 画幅微调控制条 */
+    .ctrl-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 18px;
+    }
+    .ctrl-group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ctrl-lbl { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+    .pill-seg {
+      display: inline-flex;
+      background: rgba(15, 23, 42, 0.06);
+      padding: 3px;
+      border-radius: 9px;
+      gap: 2px;
+    }
+    .p-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-variant-numeric: tabular-nums;
+      transition: all 0.14s;
+    }
+    .p-btn:hover { color: var(--ink); }
+    .p-btn.active {
+      background: #fff;
+      color: var(--brand);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    /* 口播专属原片区 */
+    .talk-panel {
+      display: none;
+      margin-bottom: 16px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(79, 70, 229, 0.06), rgba(14, 165, 233, 0.05));
+      border: 1.5px dashed rgba(79, 70, 229, 0.35);
+      cursor: pointer;
+      transition: all 0.16s;
+    }
+    .talk-panel.show { display: flex; align-items: center; justify-content: space-between; gap: 12px; animation: fadeIn 0.18s ease; }
+    .talk-panel:hover, .talk-panel.drag-over { border-color: var(--brand); background: rgba(79, 70, 229, 0.1); }
+    .monitor-viewport.wide {
+      aspect-ratio: 16 / 9;
+      max-height: 260px;
+    }
 
     /* 优雅输入框 */
     .ipt {
@@ -828,41 +888,95 @@
 
           <div class="sep"></div>
 
-          <!-- 片型线框卡片 -->
+          <!-- 片型线框卡片（5大全平台片型 + 时长与画幅条） -->
           <div class="sec-title">
-            <span>输出片型与画幅</span>
+            <span>输出片型与平台</span>
             <label style="font-weight:500; color:var(--muted); display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
               <input type="checkbox" id="demoFallback" checked /> 无素材时自动演示试跑
             </label>
           </div>
           <div class="format-grid">
-            <button type="button" class="fmt-card active" id="m-tk15" onclick="setMode('tk15')">
+            <button type="button" class="fmt-card active" id="m-tiktok" onclick="setMode('tiktok')">
               <div class="ratio-box">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2.5"/></svg>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2.5"/></svg>
               </div>
               <div>
-                <div class="fmt-t">TikTok 15秒</div>
-                <div class="fmt-s">9:16 竖屏 · 零循环快切</div>
+                <div class="fmt-t">TikTok</div>
+                <div class="fmt-s">9:16 竖屏带货</div>
               </div>
             </button>
-            <button type="button" class="fmt-card" id="m-meta45" onclick="setMode('meta45')">
+            <button type="button" class="fmt-card" id="m-meta" onclick="setMode('meta')">
               <div class="ratio-box">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2.5"/></svg>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2.5"/></svg>
               </div>
               <div>
-                <div class="fmt-t">Meta 信息流</div>
-                <div class="fmt-s">4:5 竖图 · 30~60s 长广告</div>
+                <div class="fmt-t">Meta 广告</div>
+                <div class="fmt-s">4:5 / 9:16 投流</div>
+              </div>
+            </button>
+            <button type="button" class="fmt-card" id="m-youtube" onclick="setMode('youtube')">
+              <div class="ratio-box">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2.5"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor" stroke="none"/></svg>
+              </div>
+              <div>
+                <div class="fmt-t">YouTube 横屏</div>
+                <div class="fmt-s">16:9 宽屏 1080p</div>
+              </div>
+            </button>
+            <button type="button" class="fmt-card" id="m-talk" onclick="setMode('talk')">
+              <div class="ratio-box">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+              </div>
+              <div>
+                <div class="fmt-t">口播剪辑</div>
+                <div class="fmt-s">真人口播+B-roll</div>
               </div>
             </button>
             <button type="button" class="fmt-card" id="m-jy" onclick="setMode('jy')">
               <div class="ratio-box">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" x2="8.12" y1="4" y2="15.88"/><line x1="14.47" x2="20" y1="14.48" y2="20"/><line x1="8.12" x2="12" y1="8.12" y2="12"/></svg>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" x2="8.12" y1="4" y2="15.88"/><line x1="14.47" x2="20" y1="14.48" y2="20"/><line x1="8.12" x2="12" y1="8.12" y2="12"/></svg>
               </div>
               <div>
                 <div class="fmt-t">剪映草稿</div>
-                <div class="fmt-s">自动排轨 · 二次精修</div>
+                <div class="fmt-s">自动排轨精修</div>
               </div>
             </button>
+          </div>
+
+          <!-- 时长（15/30/45/60s）与画幅控制条 -->
+          <div class="ctrl-strip">
+            <div class="ctrl-group">
+              <span class="ctrl-lbl">目标时长</span>
+              <div class="pill-seg">
+                <button type="button" class="p-btn active" id="dur-15" onclick="setDuration(15)">15秒</button>
+                <button type="button" class="p-btn" id="dur-30" onclick="setDuration(30)">30秒</button>
+                <button type="button" class="p-btn" id="dur-45" onclick="setDuration(45)">45秒</button>
+                <button type="button" class="p-btn" id="dur-60" onclick="setDuration(60)">60秒</button>
+              </div>
+            </div>
+            <div class="ctrl-group">
+              <span class="ctrl-lbl">输出画幅</span>
+              <div class="pill-seg">
+                <button type="button" class="p-btn active" id="asp-9-16" onclick="setAspect('9:16')">9:16 竖屏</button>
+                <button type="button" class="p-btn" id="asp-4-5" onclick="setAspect('4:5')">4:5 信息流</button>
+                <button type="button" class="p-btn" id="asp-16-9" onclick="setAspect('16:9')">16:9 横屏</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 口播剪辑专属：拖入真人口播原片（仅选「口播剪辑」时展开） -->
+          <div id="talkPanel" class="talk-panel" onclick="document.getElementById('talkFile').click()">
+            <div class="dz-left">
+              <div class="dz-ico" style="color:var(--brand);">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+              </div>
+              <div>
+                <div class="dz-t" id="talkTitle">拖入或选择真人口播原片（A-Roll）</div>
+                <div class="dz-s" id="talkSub">完整保留口播原声不断流，自动按 2.8 秒节奏穿插产品实拍 B-Roll 画面（不上传则默认选用素材库最新达人/AI原片）</div>
+              </div>
+            </div>
+            <span class="btn-outline" style="padding:6px 12px; flex-shrink:0;">上传口播</span>
+            <input id="talkFile" type="file" accept="video/*" style="display:none;" onchange="uploadTalkingHead(this.files[0])" />
           </div>
 
           <!-- 文案区 -->
@@ -1128,7 +1242,10 @@
       suggested_banner: "",
       suggested_vo: "",
     };
-    let MODE = "tk15";
+    let MODE = "tiktok";
+    let DURATION = 15;
+    let ASPECT = "9:16";
+    let TALKING_HEAD_FILE = "";
     let OVERVIEW = { rendered_videos: [], lan_url: "" };
     let DEBOUNCE_T = null;
     let ACTIVE_VIDEO = "";
@@ -1162,13 +1279,77 @@
       document.getElementById("sharePop").classList.remove("open");
     }
 
+    function _channelForMode() {
+      if (MODE === "meta") return "meta_dtc";
+      if (MODE === "youtube") return "youtube";
+      return "tiktok_shop";
+    }
+
+    function _syncSpecPill() {
+      const dims = { "9:16": "1080×1920", "4:5": "1080×1350", "16:9": "1920×1080" };
+      const label = MODE === "jy" ? `剪映草稿 · ${ASPECT}` : `${ASPECT} · ${dims[ASPECT] || ""} · ${DURATION}s`;
+      document.getElementById("specPill").textContent = label;
+      const vp = document.getElementById("stageBox");
+      vp.classList.toggle("wide", ASPECT === "16:9");
+    }
+
     function setMode(m) {
       MODE = m;
       document.querySelectorAll(".fmt-card").forEach(c => c.classList.remove("active"));
       document.getElementById("m-" + m).classList.add("active");
-      const pillMap = { tk15: "9:16 · 1080×1920", meta45: "4:5 · 1080×1350", jy: "剪映专业版草稿" };
-      document.getElementById("specPill").textContent = pillMap[m] || "9:16";
-      if (document.getElementById("smartInput").value.trim()) recognizeNow(false);
+      document.getElementById("talkPanel").classList.toggle("show", m === "talk");
+
+      // 智能切换该平台最常用默认画幅与时长（用户仍可随时微调）
+      if (m === "tiktok") { setAspect("9:16", false); }
+      else if (m === "meta") { setAspect("4:5", false); if (DURATION === 15) setDuration(30, false); }
+      else if (m === "youtube") { setAspect("16:9", false); if (DURATION === 15) setDuration(45, false); }
+      else if (m === "talk") { setAspect("9:16", false); }
+
+      _syncSpecPill();
+      if (document.getElementById("smartInput").value.trim()) recognizeNow(true);
+    }
+
+    function setDuration(sec, triggerRecog = true) {
+      DURATION = sec;
+      [15, 30, 45, 60].forEach(d => document.getElementById("dur-" + d).classList.toggle("active", d === sec));
+      _syncSpecPill();
+      if (triggerRecog && document.getElementById("smartInput").value.trim()) recognizeNow(true);
+    }
+
+    function setAspect(asp, triggerSync = true) {
+      ASPECT = asp;
+      const map = { "9:16": "asp-9-16", "4:5": "asp-4-5", "16:9": "asp-16-9" };
+      Object.values(map).forEach(id => document.getElementById(id).classList.remove("active"));
+      if (map[asp]) document.getElementById(map[asp]).classList.add("active");
+      if (triggerSync) _syncSpecPill();
+    }
+
+    const tp = document.getElementById("talkPanel");
+    ["dragenter", "dragover"].forEach(ev => tp.addEventListener(ev, e => {
+      e.preventDefault(); e.stopPropagation(); tp.classList.add("drag-over");
+    }));
+    ["dragleave", "drop"].forEach(ev => tp.addEventListener(ev, e => {
+      e.preventDefault(); e.stopPropagation(); tp.classList.remove("drag-over");
+    }));
+    tp.addEventListener("drop", e => {
+      if (e.dataTransfer?.files?.[0]) uploadTalkingHead(e.dataTransfer.files[0]);
+    });
+
+    async function uploadTalkingHead(file) {
+      if (!file) return;
+      document.getElementById("talkTitle").textContent = `正在上传口播原片：${file.name}...`;
+      const fd = new FormData();
+      fd.append("file", file);
+      const r = await fetch("/api/studio/upload-talking-head", { method: "POST", body: fd });
+      const d = await r.json();
+      if (r.ok) {
+        TALKING_HEAD_FILE = d.filename;
+        document.getElementById("talkTitle").textContent = `已载入口播原片：${file.name}（${d.duration}秒 · ${d.has_audio ? '含原生人声' : '无音轨'}）`;
+        document.getElementById("talkSub").textContent = `点击下方「立即生成」即可保留此口播原声，自动穿插产品实拍 B-Roll！`;
+        toast("口播原片已就绪");
+      } else {
+        toast("口播原片上传失败");
+      }
     }
 
     function updateWordCount() {
@@ -1198,11 +1379,11 @@
     async function recognizeNow(autoFill = true) {
       const q = document.getElementById("smartInput").value.trim();
       if (!q) return toast("请输入产品名称、卖点或英文文案");
-      const channel = MODE === "meta45" ? "meta_dtc" : "tiktok_shop";
+      const channel = _channelForMode();
       const r = await fetch("/api/studio/recognize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: q, channel, variant: CURRENT.variant || 0 })
+        body: JSON.stringify({ query: q, channel, variant: CURRENT.variant || 0, target_duration: DURATION })
       });
       const d = await r.json();
       CURRENT = d;
@@ -1228,7 +1409,7 @@
     async function checkScriptNow() {
       const txt = (document.getElementById("hookBanner").value + "\n" + document.getElementById("voScript").value).trim();
       if (!txt) return toast("请先输入标题或英文口播");
-      const channel = MODE === "meta45" ? "meta_dtc" : "tiktok_shop";
+      const channel = MODE === "tiktok" ? "tiktok_shop" : "meta_dtc";
       const r = await fetch("/api/studio/compliance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1394,9 +1575,10 @@
       document.getElementById("stepMsg").textContent = "正在执行防同质化与场景匹配选镜...";
 
       const engine = MODE === "jy" ? "jianying" : "ffmpeg";
-      const ad_format = MODE === "meta45" ? "meta_long" : "tiktok_15s";
-      const aspect = MODE === "meta45" ? "4:5" : "9:16";
-      const channel = MODE === "meta45" ? "meta_dtc" : "tiktok_shop";
+      const ad_format = MODE === "talk" ? "talking_head"
+        : (MODE === "youtube" ? "youtube_16_9"
+        : (MODE === "meta" || DURATION >= 30 ? "meta_long" : "tiktok_15s"));
+      const channel = _channelForMode();
 
       try {
         const r = await fetch("/api/studio/produce", {
@@ -1405,7 +1587,7 @@
           body: JSON.stringify({
             product: CURRENT.product_code || "krill_oil",
             count: parseInt(document.getElementById("countNum").value || "1", 10),
-            engine, ad_format, aspect,
+            engine, ad_format, aspect: ASPECT, target_duration: DURATION,
             category: CURRENT.category || "general_ecom",
             channel,
             hook_source: document.getElementById("hookSrc").value,
@@ -1414,6 +1596,7 @@
             keep_hook_audio: true,
             burn_subtitles: true,
             demo_if_empty: document.getElementById("demoFallback").checked,
+            talking_head_file: TALKING_HEAD_FILE,
             hook_banner: document.getElementById("hookBanner").value,
             vo_script: document.getElementById("voScript").value,
             tts_voice: document.getElementById("voiceSel").value,
@@ -1480,7 +1663,7 @@
       fd.append("scene_tag", document.getElementById("aiScene").value);
       fd.append("duration", "4");
       fd.append("category", CURRENT.category || "general_ecom");
-      fd.append("channel", MODE === "meta45" ? "meta_dtc" : "tiktok_shop");
+      fd.append("channel", MODE === "tiktok" ? "tiktok_shop" : "meta_dtc");
       const ref = document.getElementById("aiRef").files[0];
       if (ref) fd.append("ref_image", ref);
 

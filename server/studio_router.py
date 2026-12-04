@@ -267,7 +267,42 @@ KNOWN_PRODUCT_ALIASES = [
 ]
 
 
-def _auto_recognize_product(raw_text: str, channel: str = "tiktok_shop", variant: int = 0) -> dict[str, Any]:
+def _expand_script_for_duration(base_vo: str, category: str, channel: str, target_duration: int) -> str:
+    """根据用户选择的 15 / 30 / 45 / 60 秒自动扩展合规英文口播段（保证直效逻辑完整、不注水）"""
+    if target_duration <= 20:
+        return base_vo
+    cta_map = {
+        "tiktok_shop": "Tap the orange TikTok Shop cart below before this batch sells out.",
+        "meta_dtc": "Tap Shop Now below to unlock the bundle deal backed by our 30-day satisfaction guarantee.",
+        "youtube": "Check the pinned link in the description below to explore the full bundle and specs.",
+    }
+    cta = cta_map.get(channel, cta_map["meta_dtc"])
+    mid_30 = {
+        "supplements": "What actually made me stick with it every single morning is the thoughtful packaging and clean feel—no awkward aftertaste, no giant bottles cluttering the counter, and verified cGMP manufacturing standards.",
+        "health_tech": "After wearing it through workdays, workouts, and evenings, the biggest surprise is how lightweight and unobtrusive it feels while syncing clean daily lifestyle insights straight to your phone.",
+        "digital_tech": "In real everyday testing, the build quality feels rock-solid, setup takes less than ten seconds, and it immediately replaces bulky gear in both your desk setup and travel bag.",
+        "general_ecom": "Once you hold it in person, you immediately notice the thoughtful materials and clean finish—it solves an annoying daily friction point without adding clutter.",
+    }
+    mid_45 = {
+        "supplements": "Even friends who used to forget their daily routine started keeping a pack in their work bag and gym tote because it takes literally five seconds with zero mess.",
+        "health_tech": "Whether you are optimizing busy office days or winding down at night, multi-day battery life means you spend zero time babying another charger.",
+        "digital_tech": "Instead of wrestling with tangled accessories before every flight or meeting, everything snaps together cleanly so you stay ready anywhere.",
+        "general_ecom": "That is why thousands of repeat buyers keep one at home and grab a second one for their office or travel kit.",
+    }
+    mid_60 = "If you have been on the fence waiting for a cleaner, smarter upgrade that actually fits real life, this is the easiest switch you can make this month."
+
+    # 去掉原句尾简短 CTA 再平滑拼接长版结构
+    core = re.sub(r"(Tap the orange cart below\.|Tap Shop Now below[^.]*\.)$", "", base_vo).strip()
+    parts = [core, mid_30.get(category, mid_30["general_ecom"])]
+    if target_duration >= 45:
+        parts.append(mid_45.get(category, mid_45["general_ecom"]))
+    if target_duration >= 60:
+        parts.append(mid_60)
+    parts.append(cta)
+    return " ".join(parts)
+
+
+def _auto_recognize_product(raw_text: str, channel: str = "tiktok_shop", variant: int = 0, target_duration: int = 15) -> dict[str, Any]:
     """根据用户随意输入的中文/英文产品名、卖点或脚本，自动识别 SKU、所属品类、合规模式与多角度 15 秒英文草稿"""
     text = (raw_text or "").strip()
     low = text.lower()
@@ -385,13 +420,14 @@ def _auto_recognize_product(raw_text: str, channel: str = "tiktok_shop", variant
     }
 
     bank = angle_bank.get(code) or angle_bank.get(category) or angle_bank["general_ecom"]
-    angle_name, sug_banner, sug_vo = bank[variant % len(bank)]
+    angle_name, sug_banner, base_vo = bank[variant % len(bank)]
+    sug_vo = _expand_script_for_duration(base_vo, category=category, channel=channel, target_duration=target_duration)
 
     # 若用户本身输入的就是一段英文口播（含较多英文字母），直接保留作为口播并做合规检测
     ascii_ratio = sum(1 for ch in text if ch.isascii() and ch.isalpha()) / max(1, len(text))
     is_english_script = ascii_ratio > 0.45 and len(text.split()) >= 8
     check_target = text if is_english_script else sug_vo
-    findings = compliance_checker.check_text(check_target, category=category, channel=channel)
+    findings = compliance_checker.check_text(check_target, category=category, channel=channel if channel != "youtube" else "meta_dtc")
     fatal = [f for f in findings if "致命" in f["level"]]
 
     return {
@@ -400,6 +436,7 @@ def _auto_recognize_product(raw_text: str, channel: str = "tiktok_shop", variant
         "category": category,
         "category_label": CATEGORY_LABELS.get(category, category),
         "channel": channel,
+        "target_duration": target_duration,
         "angle_name": angle_name,
         "variant": variant % len(bank),
         "total_clips": total_clips,
@@ -416,11 +453,12 @@ class StudioRecognizeReq(BaseModel):
     query: str = Field(..., min_length=1)
     channel: str = Field(default="tiktok_shop")
     variant: int = Field(default=0, ge=0, le=10)
+    target_duration: int = Field(default=15, ge=10, le=90)
 
 
 @router.post("/api/studio/recognize")
 def studio_recognize(req: StudioRecognizeReq):
-    return _auto_recognize_product(req.query, channel=req.channel, variant=req.variant)
+    return _auto_recognize_product(req.query, channel=req.channel, variant=req.variant, target_duration=req.target_duration)
 
 
 @router.delete("/api/studio/rendered/{filename}")
@@ -459,8 +497,9 @@ class StudioProduceReq(BaseModel):
     product: str = Field(..., min_length=1)
     count: int = Field(default=1, ge=1, le=15)
     engine: str = Field(default="ffmpeg")  # ffmpeg / jianying / plan
-    ad_format: str = Field(default="tiktok_15s")  # tiktok_15s / meta_long
-    aspect: str = Field(default="9:16")  # 9:16 / 4:5 / 1:1
+    ad_format: str = Field(default="tiktok_15s")  # tiktok_15s / meta_long / youtube_16_9 / talking_head
+    aspect: str = Field(default="9:16")  # 9:16 / 4:5 / 1:1 / 16:9
+    target_duration: int = Field(default=15, ge=0, le=120)
     hook_source: str = Field(default="auto")  # auto / creator / ai / real
     scene_tag: str = Field(default="")
     max_overlap: int = Field(default=0, ge=0, le=3)
@@ -473,28 +512,95 @@ class StudioProduceReq(BaseModel):
     channel: str = Field(default="")
     draft_dir: str = Field(default="")
     demo_if_empty: bool = Field(default=False)
+    talking_head_file: str = Field(default="")
+
+
+@router.post("/api/studio/upload-talking-head")
+async def studio_upload_talking_head(file: UploadFile = File(...)):
+    """上传真人口播原片（A-Roll），返回文件名与实测时长，供「口播剪辑」模式自动穿插产品 B-Roll"""
+    up_dir = ROOT_DIR / "output" / "_studio_uploads"
+    up_dir.mkdir(parents=True, exist_ok=True)
+    safe_fn = SAFE_NAME_RE.sub("_", Path(file.filename or "talking_head.mp4").name)
+    saved = up_dir / f"TALK_{datetime.now().strftime('%H%M%S')}_{safe_fn}"
+    saved.write_bytes(await file.read())
+    dur, has_audio = batch_mix._probe_video_meta(saved)
+    return {
+        "filename": saved.name,
+        "duration": round(dur, 1),
+        "has_audio": has_audio,
+        "size_mb": round(saved.stat().st_size / 1024 / 1024, 2),
+    }
 
 
 @router.post("/api/studio/produce")
 def studio_produce(req: StudioProduceReq):
     meta = batch_mix.get_product_meta(req.product)
     eff_category = req.category or meta.get("category", "supplements")
-    eff_channel = req.channel or ("meta_dtc" if req.ad_format == "meta_long" else meta.get("default_channel", "tiktok_shop"))
+    raw_channel = req.channel or ("meta_dtc" if req.ad_format in ("meta_long", "youtube_16_9") else meta.get("default_channel", "tiktok_shop"))
+    compliance_channel = "meta_dtc" if raw_channel == "youtube" else raw_channel
 
     if req.vo_script.strip():
-        findings = compliance_checker.check_text(req.vo_script, category=eff_category, channel=eff_channel)
+        findings = compliance_checker.check_text(req.vo_script, category=eff_category, channel=compliance_channel)
         fatal = [f for f in findings if "致命" in f["level"]]
         if fatal:
             raise HTTPException(
                 status_code=422,
-                detail=f"脚本命中 [{eff_category}/{eff_channel}] 合规红线：{fatal[0]['matched']} -> {fatal[0]['reason']}",
+                detail=f"脚本命中 [{eff_category}/{compliance_channel}] 合规红线：{fatal[0]['matched']} -> {fatal[0]['reason']}",
             )
 
-    job_id = _create_job("produce", f"批量出片：{req.product} × {req.count}条 ({req.ad_format} / {req.aspect})")
+    job_id = _create_job("produce", f"视频生成：{req.product} × {req.count}条 ({req.ad_format} / {req.aspect} / {req.target_duration}s)")
 
     def _worker():
         try:
+            # 专属通道：口播剪辑模式（保留真人口播原声 + 自动穿插产品实拍 B-Roll）
+            if req.ad_format == "talking_head":
+                _update_job(job_id, message="正在定位口播原片并规划 B-Roll 穿插切镜节奏...")
+                a_roll: Path | None = None
+                if req.talking_head_file.strip():
+                    cand = ROOT_DIR / "output" / "_studio_uploads" / Path(req.talking_head_file).name
+                    if cand.exists():
+                        a_roll = cand
+                if a_roll is None:
+                    pdir = ROOT_DIR / "assets" / req.product
+                    for sub in ("01_Creator_Hook", "01_AI_Hook", "01_Hook"):
+                        media = batch_mix.list_media(pdir / sub, batch_mix.VIDEO_EXTS)
+                        if media:
+                            a_roll = media[-1]
+                            break
+                if a_roll is None:
+                    raise FileNotFoundError("未找到口播原片！请在左侧拖入一段真人口播视频（.mp4/.mov），或先在 01_Creator_Hook / 01_AI_Hook 放入视频。")
+
+                _update_job(job_id, message=f"正在保留口播原声并自动穿插产品实拍 B-Roll（{req.aspect}）...")
+                res_talk = batch_mix.export_talking_head_edit(
+                    a_roll_path=a_roll,
+                    product=req.product,
+                    aspect=req.aspect,
+                    target_duration=req.target_duration,
+                    hook_banner=req.hook_banner,
+                    subtitle_script=req.vo_script,
+                    burn_subtitles=req.burn_subtitles,
+                    scene_tag=req.scene_tag,
+                    demo_if_empty=req.demo_if_empty,
+                )
+                mp4_name = f"{res_talk['video_id']}.mp4"
+                _update_job(
+                    job_id,
+                    status="done",
+                    message=f"口播混剪完成（{res_talk['duration']}s · {req.aspect} · 穿插 {len(res_talk['clips'])} 段）！",
+                    result={
+                        "items": [{
+                            "video_id": res_talk["video_id"],
+                            "hook_origin": "talking_head",
+                            "clips": res_talk["clips"],
+                            "play_url": f"/media/rendered/{mp4_name}",
+                            "download_url": f"/media/rendered/{mp4_name}?download=1",
+                        }]
+                    },
+                )
+                return
+
             _update_job(job_id, message="正在执行防同质化与场景匹配选片...")
+            effective_format = "meta_long" if (req.ad_format in ("meta_long", "youtube_16_9") or req.target_duration >= 30) else "tiktok_15s"
             combos = batch_mix.build_unique_combos(
                 product=req.product,
                 count=req.count,
@@ -503,19 +609,19 @@ def studio_produce(req: StudioProduceReq):
                 prefer_ai_hook=(req.hook_source != "real"),
                 scene_tag=req.scene_tag,
                 hook_source=req.hook_source,
-                ad_format=req.ad_format,
+                ad_format=effective_format,
                 category=eff_category,
-                channel=eff_channel,
+                channel=compliance_channel,
             )
 
             if req.engine == "jianying":
                 draft_dir = req.draft_dir.strip() or os.getenv("JIANYING_DRAFT_DIR", "").strip() or (
                     str(Path(os.environ.get("LOCALAPPDATA", "")) / "JianyingPro" / "User Data" / "Projects" / "com.lveditor.draft")
                 )
-                _update_job(job_id, message=f"正在写入剪映草稿目录：{draft_dir} ...")
-                batch_mix.export_jianying_or_capcut(combos, "jianying", draft_dir)
+                _update_job(job_id, message=f"正在写入剪映草稿目录（{req.aspect}）：{draft_dir} ...")
+                batch_mix.export_jianying_or_capcut(combos, "jianying", draft_dir, aspect=req.aspect)
             elif req.engine == "ffmpeg":
-                _update_job(job_id, message=f"正在渲染 {len(combos)} 条 {req.aspect} 成片（TTS配音 + 安全区字幕 + 响度均衡）...")
+                _update_job(job_id, message=f"正在渲染 {len(combos)} 条 {req.aspect} ({req.target_duration}s) 成片...")
                 batch_mix.export_ffmpeg(
                     combos,
                     vo_script=req.vo_script,
@@ -525,7 +631,8 @@ def studio_produce(req: StudioProduceReq):
                     hook_banner_override=req.hook_banner,
                     aspect=req.aspect,
                     category=eff_category,
-                    channel=eff_channel,
+                    channel=compliance_channel,
+                    target_duration=req.target_duration,
                 )
 
             now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")

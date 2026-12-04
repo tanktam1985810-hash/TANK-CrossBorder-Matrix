@@ -96,16 +96,32 @@ def build_tiktok_ass(
     play_res_x: int = 1080,
     play_res_y: int = 1920,
 ) -> Path:
-    """生成自适应画幅（9:16 竖屏 / 4:5 Meta 信息流 / 1:1 方形）安全区 ASS 字幕文件"""
+    """生成自适应画幅（9:16 竖屏 / 4:5 Meta 信息流 / 1:1 方形 / 16:9 YouTube 横屏）安全区 ASS 字幕文件"""
     th = SUBTITLE_THEMES[theme_idx % len(SUBTITLE_THEMES)]
-    scale_y = play_res_y / 1920.0
-    hook_y = max(70, int(th["hook_y"] * scale_y))
-    sub_y = max(120, int(th["sub_y"] * scale_y)) if play_res_y >= 1600 else max(110, int(play_res_y * 0.14))
-    hook_fs = 62 if play_res_y >= 1600 else 52
-    sub_fs = 54 if play_res_y >= 1600 else 46
-    margin_r = 150 if play_res_y >= 1600 else 80
+    is_landscape = play_res_x > play_res_y
+    if is_landscape:
+        # YouTube 16:9 横屏电影感宽行字幕（1920x1080）
+        hook_y = 72
+        sub_y = 78
+        hook_fs = 66
+        sub_fs = 56
+        margin_l = 120
+        margin_r = 120
+        wrap_hook_chars = 44
+        wrap_sub_chars = 48
+    else:
+        scale_y = play_res_y / 1920.0
+        hook_y = max(70, int(th["hook_y"] * scale_y))
+        sub_y = max(120, int(th["sub_y"] * scale_y)) if play_res_y >= 1600 else max(110, int(play_res_y * 0.14))
+        hook_fs = 62 if play_res_y >= 1600 else 52
+        sub_fs = 54 if play_res_y >= 1600 else 46
+        margin_l = 80
+        margin_r = 150 if play_res_y >= 1600 else 80
+        wrap_hook_chars = 22
+        wrap_sub_chars = 22
+
     header = f"""[Script Info]
-Title: TASTAKE Multi-Channel Subtitles
+Title: TANK Studio Multi-Channel Subtitles
 ScriptType: v4.00+
 PlayResX: {play_res_x}
 PlayResY: {play_res_y}
@@ -113,15 +129,15 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: HookBanner,Arial,{hook_fs},{th['hook_color']},&H000000FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,5,2,8,80,80,{hook_y},1
-Style: TikTokSub,Arial,{sub_fs},{th['sub_color']},&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,80,{margin_r},{sub_y},1
+Style: HookBanner,Arial,{hook_fs},{th['hook_color']},&H000000FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,5,2,8,{margin_l},{margin_l},{hook_y},1
+Style: TikTokSub,Arial,{sub_fs},{th['sub_color']},&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,{margin_l},{margin_r},{sub_y},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     events = []
     if hook_text.strip():
-        wrapped_hook = _wrap_tiktok_lines(_escape_ass_text(hook_text.strip()), max_chars=22)
+        wrapped_hook = _wrap_tiktok_lines(_escape_ass_text(hook_text.strip()), max_chars=wrap_hook_chars)
         events.append(
             f"Dialogue: 1,{_fmt_ass_time(0.0)},{_fmt_ass_time(hook_duration)},HookBanner,,0,0,0,,{wrapped_hook}"
         )
@@ -129,7 +145,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for start_s, end_s, cue_text in subtitle_cues:
         if not cue_text.strip():
             continue
-        wrapped = _wrap_tiktok_lines(_escape_ass_text(cue_text.strip()), max_chars=22)
+        wrapped = _wrap_tiktok_lines(_escape_ass_text(cue_text.strip()), max_chars=wrap_sub_chars)
         events.append(
             f"Dialogue: 0,{_fmt_ass_time(start_s)},{_fmt_ass_time(end_s)},TikTokSub,,0,0,0,,{wrapped}"
         )
