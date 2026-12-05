@@ -20,6 +20,7 @@ output/carousels/
 output/_tts_sub_cache/
 output/_preview_frames/
 output/_studio_uploads/
+output/_clone_analysis/
 output/grid_splits/
 output/_releases/
 output/*.csv

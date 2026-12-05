@@ -1073,10 +1073,68 @@
     }
     .w-btn-cta:hover { transform: translateY(-1px); filter: brightness(1.08); }
 
+    /* 拍摄指导 · AI引擎 · 爆款复刻 新视图样式 */
+    .guide-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
+    .stage-card {
+      background: #fff;
+      border: 1.5px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      transition: all 0.16s;
+    }
+    .stage-card:hover { border-color: rgba(79, 70, 229, 0.35); box-shadow: 0 8px 22px rgba(15, 23, 42, 0.06); }
+    .stage-card.ready { border-color: rgba(5, 150, 105, 0.32); background: linear-gradient(180deg, #ffffff 0%, #f6fef9 100%); }
+    .stage-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .stage-code { font-size: 11px; font-weight: 800; color: var(--brand); font-family: ui-monospace, Consolas, monospace; background: #eef2ff; padding: 2px 7px; border-radius: 6px; }
+    .stage-prog { height: 6px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin: 6px 0; }
+    .stage-prog > div { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #4f46e5, #0284c7); transition: width 0.3s ease; }
+    .stage-card.ready .stage-prog > div { background: linear-gradient(90deg, #059669, #10b981); }
+    .shot-bullets { padding-left: 16px; font-size: 12px; color: var(--ink-2); line-height: 1.65; }
+    .scene-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+    .scene-chip-card { background: var(--subtle); border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px; }
+    .scene-chip-card code { font-size: 12px; font-weight: 700; color: var(--brand); }
+
+    .ai-layout { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 22px; align-items: start; }
+    .model-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 14px; }
+    .model-card {
+      border: 1.5px solid var(--border);
+      background: #fff;
+      border-radius: 13px;
+      padding: 11px 12px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.16s;
+    }
+    .model-card:hover { border-color: rgba(79, 70, 229, 0.35); background: #fafbff; }
+    .model-card.active { border-color: var(--brand); background: linear-gradient(180deg, #ffffff 0%, #f5f7ff 100%); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.11); }
+    .model-badge { display: inline-block; font-size: 10.5px; font-weight: 700; color: var(--brand); background: #eef2ff; padding: 2px 7px; border-radius: 999px; margin-top: 4px; }
+    .api-box { background: var(--subtle); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    .api-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; }
+
+    .clone-result { display: none; margin-top: 20px; }
+    .clone-result.show { display: block; animation: fadeIn 0.22s ease; }
+    .clone-split { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 20px; align-items: start; }
+    .ref-player { width: 100%; max-height: 360px; border-radius: 14px; background: #070b14; display: block; }
+    .storyboard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 12px; margin-top: 12px; }
+    .sb-card { background: #fff; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04); }
+    .sb-card img { width: 100%; height: 128px; object-fit: cover; background: #0f172a; display: block; }
+    .sb-body { padding: 10px 11px; }
+    .sb-time { font-size: 11px; font-weight: 700; color: var(--brand); font-family: ui-monospace, Consolas, monospace; }
+    .sb-role { font-size: 12.5px; font-weight: 700; color: var(--ink); margin: 3px 0; }
+    .sb-tip { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+
+    @media (max-width: 1160px) {
+      .guide-grid, .scene-grid { grid-template-columns: 1fr 1fr; }
+      .ai-layout, .clone-split { grid-template-columns: 1fr; }
+    }
     @media (max-width: 1020px) {
       header { grid-template-columns: 1fr auto; padding: 0 18px; }
       .header-right .status-pill { display: none; }
-      .studio-layout, .tools-grid, .format-grid, .g2, .g3, .ingest-row, .w-grid { grid-template-columns: 1fr; }
+      .studio-layout, .tools-grid, .format-grid, .g2, .g3, .ingest-row, .w-grid, .guide-grid, .scene-grid, .model-grid { grid-template-columns: 1fr; }
       .monitor-card { position: static; }
       .shell { padding: 20px 18px; }
     }
@@ -1089,21 +1147,33 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
       </div>
       <span class="brand-name">TANK Studio</span>
-      <span class="brand-tag">UNIVERSAL</span>
+      <span class="brand-tag">v3.5</span>
     </div>
 
     <nav class="nav-seg">
-      <button class="nav-item active" onclick="goTab('create', this)">
+      <button class="nav-item active" id="nav-create" onclick="goTab('create', this)">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>
         智能创作
       </button>
-      <button class="nav-item" onclick="goTab('tools', this)">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
-        素材与工具
+      <button class="nav-item" id="nav-shoot" onclick="goTab('shoot', this)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+        拍摄指导
       </button>
-      <button class="nav-item" onclick="goTab('gallery', this)">
+      <button class="nav-item" id="nav-ai" onclick="goTab('ai', this)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg>
+        AI 引擎
+      </button>
+      <button class="nav-item" id="nav-clone" onclick="goTab('clone', this)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        爆款复刻
+      </button>
+      <button class="nav-item" id="nav-tools" onclick="goTab('tools', this)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+        工具箱
+      </button>
+      <button class="nav-item" id="nav-gallery" onclick="goTab('gallery', this)">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m10 8 6 4-6 4V8Z"/></svg>
-        成片画廊
+        成片库
         <span class="nav-count" id="galCount">0</span>
       </button>
     </nav>
@@ -1491,6 +1561,283 @@
       </div>
     </section>
 
+    <!-- ==================== 视图 2：素材拍摄指导中心 ==================== -->
+    <section id="view-shoot" class="view">
+      <div class="glass-card" style="margin-bottom:20px;">
+        <div style="display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:14px;">
+          <div>
+            <h1 class="hero-title">素材拍摄指导中心 · <span>好素材 = 爆款成片</span></h1>
+            <div class="hero-desc">实时扫描当前产品的 6 大镜头池，一眼看清还缺哪些实拍镜头，并支持按阶段定向传片或导出摄影师拍摄单。</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <select id="sgCatSel" class="ipt" style="width:190px; padding:7px 10px;" onchange="loadShootingGuide()">
+              <option value="">自动匹配当前产品类目</option>
+              <option value="supplements">膳食保健品（磷虾油/软糖）</option>
+              <option value="health_tech">健康智能硬件（戒指/穿戴）</option>
+              <option value="digital_tech">数码 3C 配件（快充/桌搭）</option>
+              <option value="general_ecom">通用跨境好物</option>
+            </select>
+            <button type="button" class="btn-outline" onclick="exportShootingGuideMd()">导出摄影师拍摄单 (.md)</button>
+            <button type="button" class="btn-studio" onclick="pickAndImportLocalFolder('smart')">自动导入本地素材文件夹</button>
+          </div>
+        </div>
+
+        <div class="recog-panel show" style="margin-top:16px;">
+          <div class="meta-pills">
+            <span class="m-pill brand" id="sgProdPill">产品：--</span>
+            <span class="m-pill" id="sgReadyPill">素材完备度：0%</span>
+            <span class="m-pill" id="sgAiPill">AI 独占钩子：0 段</span>
+            <span class="m-pill" id="sgCreatorPill">口播/达人原片：0 段</span>
+          </div>
+          <div style="font-size:12px; color:var(--ink-2); font-weight:600;" id="sgGoldenRule">--</div>
+        </div>
+
+        <!-- 6大阶段实拍清单（带缺镜进度条 + 一键定向上传） -->
+        <div id="sgStagesGrid" class="guide-grid"></div>
+        <input id="sgStageUpload" type="file" accept="video/*" multiple style="display:none;" onchange="handleStageUpload(this.files)" />
+      </div>
+
+      <div class="tools-grid">
+        <div class="glass-card">
+          <h3 style="font-size:15.5px; margin-bottom:10px;">4K 手机实拍黄金参数与构图红线</h3>
+          <ul id="sgCamList" class="shot-bullets" style="font-size:13px; line-height:1.85;"></ul>
+        </div>
+        <div class="glass-card">
+          <h3 style="font-size:15.5px; margin-bottom:4px;">6 大场景标签命名规范（AI 开头与实拍无缝衔接秘诀）</h3>
+          <p class="hero-desc" style="margin-bottom:8px;">文件名加上对应场景前缀，系统混剪时会自动把同场景的 AI 开头与实拍画面拼在一起，光影丝滑不穿帮！</p>
+          <div id="sgSceneGrid" class="scene-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 3：AI 视频模型引擎 & API 接入中心 ==================== -->
+    <section id="view-ai" class="view">
+      <div class="ai-layout">
+        <!-- 左栏：多模型 AI 视频生成工坊 + AI+混剪一条龙 -->
+        <div class="glass-card">
+          <div class="hero-head">
+            <div>
+              <h1 class="hero-title">AI 视频引擎 · <span>AI + 实拍全自动混剪</span></h1>
+              <div class="hero-desc">统一接入 Seedance 2.0 / MAGI-2 / 可灵 3.0 / Google Veo 3 / Fal.ai，批量生成高拟真开头并一键联动实拍混剪出片。</div>
+            </div>
+          </div>
+
+          <div class="sec-title"><span>1. 选择 AI 视频生成模型</span><span id="aiCurProd" style="color:var(--brand);">当前产品：krill_oil</span></div>
+          <div id="aiModelGrid" class="model-grid"></div>
+
+          <div class="g3" style="margin-bottom:12px;">
+            <div>
+              <label class="f-lbl">场景模板</label>
+              <select id="aiTabScene" class="ipt" onchange="fillAiTabPrompt()">
+                <option value="S03_Mall">S03_Mall · 商场货架惊喜发现</option>
+                <option value="S01_Kitchen">S01_Kitchen · 阳光厨房对比展示</option>
+                <option value="S02_Office">S02_Office · 现代办公桌好物分享</option>
+                <option value="S05_Bedside">S05_Bedside · 暖光卧室床头仪式</option>
+              </select>
+            </div>
+            <div>
+              <label class="f-lbl">输出画幅 & 时长</label>
+              <div style="display:flex; gap:6px;">
+                <select id="aiTabAspect" class="ipt">
+                  <option value="9:16">9:16 竖屏</option>
+                  <option value="4:5">4:5 信息流</option>
+                  <option value="16:9">16:9 横屏</option>
+                </select>
+                <select id="aiTabDur" class="ipt" style="width:76px;">
+                  <option value="4" selected>4秒</option>
+                  <option value="5">5秒</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="f-lbl">批量生成条数</label>
+              <select id="aiTabCount" class="ipt">
+                <option value="1" selected>1 条 AI 开头</option>
+                <option value="2">2 条批量生成</option>
+                <option value="3">3 条批量生成</option>
+                <option value="5">5 条批量生成</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-bottom:12px;">
+            <label class="f-lbl">真实产品包装参考图（强烈推荐上传，锁定产品包装不走形）</label>
+            <input id="aiTabRef" type="file" accept="image/*" class="ipt" style="padding:7px 10px;" />
+          </div>
+
+          <div style="margin-bottom:12px;">
+            <div class="sec-title" style="margin-bottom:5px;">
+              <span>英文视频生成提示词（自动过美区合规红线检测）</span>
+              <button type="button" class="btn-outline" style="padding:3px 9px; font-size:11.5px;" onclick="fillAiTabPrompt()">填入爆款场景模板</button>
+            </div>
+            <textarea id="aiTabPrompt" class="ipt" style="min-height:92px;"></textarea>
+          </div>
+
+          <div class="batch-strip" style="margin-bottom:0;">
+            <label style="display:inline-flex; align-items:center; gap:7px; font-size:12.5px; font-weight:600; color:var(--ink); cursor:pointer;">
+              <input type="checkbox" id="aiAutoMix" checked />
+              AI 开头生成完成后，全自动接实拍 B-Roll 混剪成完整成片（AI + 混剪一条龙）
+            </label>
+          </div>
+
+          <button type="button" class="btn-brand" id="btnAiTabRun" onclick="runAiEngine()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            启动 AI 视频生成（自动入库 01_AI_Hook）
+          </button>
+          <div id="aiTabMsg" class="banner-msg"></div>
+          <div id="aiTabPreview" style="margin-top:14px;"></div>
+        </div>
+
+        <!-- 右栏：多模型 API 密钥配置中心（安全写入本地 .env） -->
+        <div class="glass-card">
+          <h3 style="font-size:16px; font-weight:800; margin-bottom:4px;">AI 模型 API 密钥配置中心</h3>
+          <p class="hero-desc" style="margin-bottom:14px;">所有密钥仅保存在你本机 <code>.env</code> 文件（绝不上传 GitHub），保存后免重启实时生效。</p>
+
+          <div class="api-box">
+            <div class="api-head">
+              <div><strong style="font-size:13px;">1. Kie.ai 统一视频网关（主力推荐）</strong><div style="font-size:11.5px; color:var(--muted);">1 个 Key 畅跑 Seedance 2.0 / MAGI-2 / 可灵 3.0 / Veo 3</div></div>
+              <span id="stKie" class="m-pill">未配置</span>
+            </div>
+            <input id="cfgKieKey" class="ipt" type="password" placeholder="粘贴新 KIE_API_KEY（留空保持原有配置）" style="margin-bottom:8px;" />
+            <div style="display:flex; gap:8px;">
+              <input id="cfgKieBase" class="ipt" type="text" placeholder="API Base URL" style="flex:1; font-size:12px;" />
+              <button type="button" class="btn-outline" style="white-space:nowrap; font-size:12px;" onclick="testAiProvider('kie')">测试连通</button>
+            </div>
+          </div>
+
+          <div class="api-box">
+            <div class="api-head">
+              <div><strong style="font-size:13px;">2. Fal.ai 海外视频网关（可选备用）</strong><div style="font-size:11.5px; color:var(--muted);">支持直连可灵 2.0 Master / 海螺 MiniMax 图生视频</div></div>
+              <span id="stFal" class="m-pill">未配置</span>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <input id="cfgFalKey" class="ipt" type="password" placeholder="粘贴 FAL_KEY（留空保持不变）" style="flex:1;" />
+              <button type="button" class="btn-outline" style="white-space:nowrap; font-size:12px;" onclick="testAiProvider('fal')">测试连通</button>
+            </div>
+          </div>
+
+          <div class="api-box">
+            <div class="api-head">
+              <div><strong style="font-size:13px;">3. Google Gemini API（爆款拉片大脑）</strong><div style="font-size:11.5px; color:var(--muted);">为「爆款复刻」提供深度脚本拆解与高转化英文改写</div></div>
+              <span id="stGemini" class="m-pill">未配置</span>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <input id="cfgGeminiKey" class="ipt" type="password" placeholder="粘贴 GEMINI_API_KEY（留空保持不变）" style="flex:1;" />
+              <button type="button" class="btn-outline" style="white-space:nowrap; font-size:12px;" onclick="testAiProvider('gemini')">测试连通</button>
+            </div>
+          </div>
+
+          <div class="api-box">
+            <div class="api-head">
+              <div><strong style="font-size:13px;">4. OpenAI / DeepSeek 兼容接口（可选）</strong><div style="font-size:11.5px; color:var(--muted);">支持 DeepSeek / SiliconFlow / OpenRouter 任意兼容站</div></div>
+              <span id="stOpenai" class="m-pill">未配置</span>
+            </div>
+            <input id="cfgOaiKey" class="ipt" type="password" placeholder="粘贴 OPENAI_API_KEY（留空保持不变）" style="margin-bottom:8px;" />
+            <div class="g2" style="margin-bottom:8px;">
+              <input id="cfgOaiBase" class="ipt" type="text" placeholder="Base URL（如 https://api.deepseek.com/v1）" style="font-size:12px;" />
+              <input id="cfgOaiModel" class="ipt" type="text" placeholder="模型名（如 deepseek-chat / gpt-4o-mini）" style="font-size:12px;" />
+            </div>
+            <button type="button" class="btn-outline" style="font-size:12px;" onclick="testAiProvider('openai')">测试 OpenAI 兼容连通性</button>
+          </div>
+
+          <button type="button" class="btn-studio" style="width:100%; padding:11px 16px;" onclick="saveAiConfig()">保存 API 配置到本地 .env（立即生效）</button>
+          <div id="cfgMsg" class="banner-msg"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 4：爆款链接模仿复刻中心 ==================== -->
+    <section id="view-clone" class="view">
+      <div class="glass-card">
+        <div class="hero-head">
+          <div>
+            <h1 class="hero-title">爆款链接模仿复刻 · <span>一键拉片拆解 + 批量复刻</span></h1>
+            <div class="hero-desc">基于开源 yt-dlp + FFmpeg 转场拉片架构：粘贴 TikTok / YouTube / Reels / 小红书 / 抖音爆款链接（或上传参考 MP4），自动抽关键帧分镜、拆节奏、改写适配你产品的合规英文脚本并一键批量复刻成片。</div>
+          </div>
+        </div>
+
+        <div class="spotlight" style="margin-bottom:12px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <input id="cloneUrl" type="text" placeholder="粘贴爆款视频链接（TikTok / YouTube / Shorts / Instagram Reels / 抖音 / 小红书 / MP4直链）..." onkeydown="if(event.key==='Enter') runCloneAnalyze()" />
+          <button type="button" class="btn-studio" id="btnCloneAnalyze" onclick="runCloneAnalyze()">拉片拆解并生成复刻方案</button>
+        </div>
+
+        <div class="g2" style="align-items:center;">
+          <div>
+            <label class="f-lbl">或直接上传本地下载好的爆款参考视频 (.mp4 / .mov，免受平台登录限制)</label>
+            <input id="cloneFile" type="file" accept="video/*" class="ipt" style="padding:7px 10px;" />
+          </div>
+          <div>
+            <label class="f-lbl">复刻目标产品（默认自动带入当前识别产品，也可直接输入新品）</label>
+            <input id="cloneProdInput" class="ipt" type="text" placeholder="例如：南极磷虾油 / 智能健康戒指 / 磁吸快充" />
+          </div>
+        </div>
+        <div id="cloneMsg" class="banner-msg"></div>
+
+        <!-- 拉片拆解结果与一键复刻控制台 -->
+        <div id="cloneResult" class="clone-result">
+          <div class="sep"></div>
+          <div class="clone-split">
+            <div>
+              <div class="sec-title"><span>原爆款视频与节奏指纹</span><span id="clPlatform" class="m-pill brand">--</span></div>
+              <video id="clRefVideo" class="ref-player" controls playsinline></video>
+              <div class="meta-pills" style="margin-top:10px;" id="clPacingPills"></div>
+              <div class="api-box" style="margin-top:10px; margin-bottom:0;">
+                <div style="font-size:12px; font-weight:700; color:var(--ink); margin-bottom:4px;">爆款结构拆解结论（<span id="clEngine">--</span>）</div>
+                <div id="clSummary" style="font-size:12.5px; color:var(--ink-2); line-height:1.6;">--</div>
+                <div id="clOrigTranscript" style="font-size:11.5px; color:var(--muted); margin-top:6px; border-top:1px dashed var(--border); padding-top:6px; display:none;"></div>
+              </div>
+            </div>
+
+            <div>
+              <div class="sec-title">
+                <span>为你的产品生成的 1:1 复刻方案</span>
+                <span id="clSafeBadge" class="m-pill ok">美区合规通过</span>
+              </div>
+              <div style="margin-bottom:10px;">
+                <label class="f-lbl">复刻前 3 秒大字报标题</label>
+                <input id="clHookBanner" class="ipt" type="text" />
+              </div>
+              <div style="margin-bottom:10px;">
+                <label class="f-lbl">复刻英文口播稿（已按原片时长严控字数，可直接微调）</label>
+                <textarea id="clVoScript" class="ipt" style="min-height:92px;"></textarea>
+              </div>
+              <div style="margin-bottom:12px;">
+                <div class="sec-title" style="margin-bottom:4px;">
+                  <span>配套 AI 开头钩子提示词（复刻第 1 镜黄金开头）</span>
+                  <button type="button" class="btn-outline" style="padding:3px 9px; font-size:11.5px;" onclick="sendCloneToAi()">送入 AI 引擎生成同款开头 →</button>
+                </div>
+                <textarea id="clAiPrompt" class="ipt" style="min-height:66px; font-size:12px;"></textarea>
+              </div>
+
+              <div class="batch-strip" style="margin-bottom:0;">
+                <div class="ctrl-group">
+                  <span class="ctrl-lbl">批量复刻条数</span>
+                  <select id="clBatchCount" class="ipt" style="width:110px; padding:5px 8px;">
+                    <option value="1">1 条复刻</option>
+                    <option value="3" selected>3 条批量复刻</option>
+                    <option value="5">5 条批量复刻</option>
+                    <option value="10">10 条批量复刻</option>
+                  </select>
+                </div>
+                <button type="button" class="btn-studio" id="btnCloneRemake" style="padding:9px 18px;" onclick="remakeFromClone()">
+                  按此爆款节奏一键复刻成片 →
+                </button>
+              </div>
+              <div id="clRemakeMsg" class="banner-msg"></div>
+            </div>
+          </div>
+
+          <div class="sep"></div>
+          <div class="sec-title">
+            <span>可视化拉片分镜墙（FFmpeg 自动抽帧 · 逐镜对照替换你的素材）</span>
+            <span id="clShotTotal" style="color:var(--muted);">0 个镜头</span>
+          </div>
+          <div id="clStoryboard" class="storyboard-grid"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- ==================== 视图 2：素材与效率工具 ==================== -->
     <section id="view-tools" class="view">
       <div class="tools-grid">
@@ -1688,7 +2035,14 @@
       document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
       document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
       document.getElementById("view-" + id).classList.add("active");
-      if (btn) btn.classList.add("active");
+      const activeBtn = btn || document.getElementById("nav-" + id);
+      if (activeBtn) activeBtn.classList.add("active");
+      if (id === "shoot") loadShootingGuide();
+      if (id === "ai") { loadAiConfig(); fillAiTabPrompt(); }
+      if (id === "clone") {
+        const inp = document.getElementById("cloneProdInput");
+        if (inp && !inp.value.trim()) inp.value = CURRENT.display_name || "南极磷虾油";
+      }
       if (id === "tools") loadCreatorTable();
       if (id === "gallery") loadOverview();
     }
@@ -2309,6 +2663,367 @@
         })
       });
       if (r.ok) { toast("已登记达人授权"); document.getElementById("crFile").value = ""; loadCreatorTable(); }
+    }
+
+    /* ==================== 拍摄指导中心逻辑 ==================== */
+    let LAST_GUIDE = null;
+    let TARGET_UPLOAD_STAGE = "01_Hook";
+
+    async function loadShootingGuide() {
+      const prod = CURRENT.product_code || "krill_oil";
+      const cat = document.getElementById("sgCatSel")?.value || "";
+      const r = await fetch(`/api/studio/shooting-guide?product=${encodeURIComponent(prod)}&category=${encodeURIComponent(cat)}`);
+      const d = await r.json();
+      LAST_GUIDE = d;
+
+      document.getElementById("sgProdPill").textContent = `产品：${d.product_name} (${d.product_code})`;
+      const rp = document.getElementById("sgReadyPill");
+      rp.textContent = `素材完备度：${d.readiness_pct}%`;
+      rp.className = d.readiness_pct >= 80 ? "m-pill ok" : "m-pill";
+      document.getElementById("sgAiPill").textContent = `AI 独占钩子：${d.ai_hook_count} 段`;
+      document.getElementById("sgCreatorPill").textContent = `口播/达人原片：${d.creator_hook_count} 段`;
+      document.getElementById("sgGoldenRule").textContent = "拍摄铁律：" + d.golden_rule;
+
+      document.getElementById("sgStagesGrid").innerHTML = (d.stages || []).map(st => {
+        const pct = Math.min(100, Math.round((st.have / Math.max(1, st.target)) * 100));
+        return `
+          <div class="stage-card ${st.ready ? 'ready' : ''}">
+            <div>
+              <div class="stage-top">
+                <div>
+                  <span class="stage-code">${st.stage}</span>
+                  <div style="font-size:14px; font-weight:800; margin-top:5px;">${st.title}</div>
+                </div>
+                <span class="m-pill ${st.ready ? 'ok' : ''}" style="font-size:11px;">${st.ready ? '已达标' : '缺 ' + st.missing + ' 段'}</span>
+              </div>
+              <div style="font-size:11.5px; color:var(--muted); margin-top:6px;">
+                库存 <strong>${st.have}</strong> / 建议 ${st.target} 段 · ${st.framing} · ${st.dur}
+              </div>
+              <div class="stage-prog"><div style="width:${pct}%"></div></div>
+              <ul class="shot-bullets">${st.shots.map(x => `<li>${x}</li>`).join("")}</ul>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
+              <span style="font-size:11px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${st.sample_files.length ? '最新：' + st.sample_files[st.sample_files.length-1] : '暂未上传素材'}</span>
+              <button type="button" class="btn-outline" style="padding:4px 10px; font-size:11.5px; flex-shrink:0;" onclick="triggerStageUpload('${st.stage}')">+ 传到此阶段</button>
+            </div>
+          </div>`;
+      }).join("");
+
+      document.getElementById("sgCamList").innerHTML = (d.camera_specs || []).map(x => `<li>${x}</li>`).join("");
+      document.getElementById("sgSceneGrid").innerHTML = (d.scene_tags || []).map(s => `
+        <div class="scene-chip-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <code>${s.tag}</code>
+            <span style="font-size:11.5px; font-weight:700;">${s.name}</span>
+          </div>
+          <div style="font-size:11.5px; color:var(--muted); line-height:1.45;">${s.tip}</div>
+        </div>
+      `).join("");
+    }
+
+    function triggerStageUpload(stage) {
+      TARGET_UPLOAD_STAGE = stage;
+      document.getElementById("sgStageUpload").click();
+    }
+
+    async function handleStageUpload(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+      toast(`正在上传 ${files.length} 段素材至 ${TARGET_UPLOAD_STAGE}...`);
+      let ok = 0;
+      for (const f of files) {
+        const fd = new FormData();
+        fd.append("product", CURRENT.product_code || "krill_oil");
+        fd.append("stage", TARGET_UPLOAD_STAGE);
+        fd.append("scene_tag", "");
+        fd.append("file", f);
+        const r = await fetch("/api/studio/upload-clip", { method: "POST", body: fd });
+        if (r.ok) ok++;
+      }
+      document.getElementById("sgStageUpload").value = "";
+      toast(`已成功入库 ${ok} 段素材到 ${TARGET_UPLOAD_STAGE}`);
+      loadShootingGuide();
+    }
+
+    function exportShootingGuideMd() {
+      if (!LAST_GUIDE) return toast("请先加载拍摄指导");
+      const d = LAST_GUIDE;
+      let md = `# ${d.product_name} (${d.product_code}) · 实拍素材拍摄执行单\n\n`;
+      md += `> 品类：${d.category_label} | 当前素材完备度：${d.readiness_pct}%\n> 拍摄铁律：${d.golden_rule}\n\n## 一、6 大镜头池实拍任务\n\n`;
+      for (const st of d.stages) {
+        md += `### ${st.stage} · ${st.title}（已有 ${st.have} 段 / 建议 ${st.target} 段 · ${st.framing} · ${st.dur}）\n`;
+        for (const s of st.shots) md += `- [ ] ${s}\n`;
+        md += `\n`;
+      }
+      md += `## 二、4K 实拍参数规范\n` + d.camera_specs.map(x => `- ${x}`).join("\n") + "\n\n";
+      md += `## 三、场景前缀命名规范\n` + d.scene_tags.map(s => `- \`${s.tag}\` (${s.name})：${s.tip}`).join("\n") + "\n";
+      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `TANK_拍摄指导单_${d.product_code}.md`;
+      a.click();
+      toast("已导出摄影师拍摄单 (.md)");
+    }
+
+    /* ==================== AI 视频模型引擎 & API 配置中心逻辑 ==================== */
+    let SELECTED_AI_MODEL = "bytedance/seedance-2";
+
+    async function loadAiConfig() {
+      const r = await fetch("/api/studio/ai-config");
+      const d = await r.json();
+      document.getElementById("aiCurProd").textContent = `当前产品：${CURRENT.display_name || CURRENT.product_code} (${CURRENT.product_code})`;
+      SELECTED_AI_MODEL = SELECTED_AI_MODEL || d.kie_default_model || "bytedance/seedance-2";
+
+      document.getElementById("aiModelGrid").innerHTML = (d.video_models || []).map(m => `
+        <button type="button" class="model-card ${m.id === SELECTED_AI_MODEL ? 'active' : ''}" onclick="selectAiModel('${m.id}', this)">
+          <div style="font-size:13px; font-weight:700; color:var(--ink);">${m.name}</div>
+          <span class="model-badge">${m.badge}</span>
+          <div style="font-size:11.5px; color:var(--muted); margin-top:5px; line-height:1.45;">${m.desc}</div>
+        </button>
+      `).join("");
+
+      const setBadge = (id, ok, masked) => {
+        const el = document.getElementById(id);
+        el.className = ok ? "m-pill ok" : "m-pill";
+        el.textContent = ok ? `已配置 ${masked}` : "未配置";
+      };
+      setBadge("stKie", d.kie_configured, d.kie_masked);
+      setBadge("stFal", d.fal_configured, d.fal_masked);
+      setBadge("stGemini", d.gemini_configured, d.gemini_masked);
+      setBadge("stOpenai", d.openai_configured, d.openai_masked);
+
+      document.getElementById("cfgKieBase").value = d.kie_base_url || "https://api.kie.ai/api/v1/jobs";
+      document.getElementById("cfgOaiBase").value = d.openai_base_url || "https://api.openai.com/v1";
+      document.getElementById("cfgOaiModel").value = d.openai_model || "gpt-4o-mini";
+    }
+
+    function selectAiModel(id, btn) {
+      SELECTED_AI_MODEL = id;
+      document.querySelectorAll(".model-card").forEach(c => c.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+    }
+
+    function fillAiTabPrompt() {
+      const sc = document.getElementById("aiTabScene")?.value || "S03_Mall";
+      const el = document.getElementById("aiTabPrompt");
+      if (el && !el.value.trim()) el.value = AI_PROMPTS[sc] || AI_PROMPTS.S03_Mall;
+      else if (el) el.value = AI_PROMPTS[sc] || AI_PROMPTS.S03_Mall;
+    }
+
+    async function saveAiConfig() {
+      const box = document.getElementById("cfgMsg");
+      const r = await fetch("/api/studio/ai-config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kie_api_key: document.getElementById("cfgKieKey").value.trim(),
+          kie_default_model: SELECTED_AI_MODEL.startsWith("fal:") ? "" : SELECTED_AI_MODEL,
+          kie_base_url: document.getElementById("cfgKieBase").value.trim(),
+          fal_key: document.getElementById("cfgFalKey").value.trim(),
+          gemini_api_key: document.getElementById("cfgGeminiKey").value.trim(),
+          openai_api_key: document.getElementById("cfgOaiKey").value.trim(),
+          openai_base_url: document.getElementById("cfgOaiBase").value.trim(),
+          openai_model: document.getElementById("cfgOaiModel").value.trim(),
+        })
+      });
+      const d = await r.json();
+      if (r.ok) {
+        ["cfgKieKey", "cfgFalKey", "cfgGeminiKey", "cfgOaiKey"].forEach(id => document.getElementById(id).value = "");
+        box.className = "banner-msg ok";
+        box.textContent = d.updated_keys.length
+          ? `已安全保存到本地 .env 并实时生效（更新项：${d.updated_keys.join(", ")}）！`
+          : "配置已核对无变化。";
+        loadAiConfig();
+        loadOverview();
+      } else {
+        box.className = "banner-msg err";
+        box.textContent = d.detail || "保存失败";
+      }
+    }
+
+    async function testAiProvider(prov) {
+      const box = document.getElementById("cfgMsg");
+      box.className = "banner-msg info";
+      box.textContent = `正在测试 ${prov.toUpperCase()} 网关连通性...`;
+      const r = await fetch("/api/studio/ai-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: prov })
+      });
+      const d = await r.json();
+      box.className = d.ok ? "banner-msg ok" : "banner-msg err";
+      box.textContent = d.message;
+    }
+
+    async function runAiEngine() {
+      const prompt = document.getElementById("aiTabPrompt").value.trim();
+      if (!prompt) return toast("请输入英文 AI 视频生成提示词");
+      const btn = document.getElementById("btnAiTabRun");
+      const box = document.getElementById("aiTabMsg");
+      btn.disabled = true;
+      box.className = "banner-msg info";
+      box.textContent = `正在提交任务至 [${SELECTED_AI_MODEL}]...`;
+
+      const fd = new FormData();
+      fd.append("product", CURRENT.product_code || "krill_oil");
+      fd.append("prompt", prompt);
+      fd.append("model", SELECTED_AI_MODEL);
+      fd.append("scene_tag", document.getElementById("aiTabScene").value);
+      fd.append("duration", document.getElementById("aiTabDur").value);
+      fd.append("aspect_ratio", document.getElementById("aiTabAspect").value);
+      fd.append("count", document.getElementById("aiTabCount").value);
+      fd.append("auto_mix_after", document.getElementById("aiAutoMix").checked ? "true" : "false");
+      fd.append("target_duration", String(DURATION || 15));
+      fd.append("vo_script", document.getElementById("voScript").value || CURRENT.suggested_vo || "");
+      fd.append("hook_banner", document.getElementById("hookBanner").value || CURRENT.suggested_banner || "");
+      fd.append("category", CURRENT.category || "supplements");
+      fd.append("channel", _channelForMode());
+      const ref = document.getElementById("aiTabRef").files[0];
+      if (ref) fd.append("ref_image", ref);
+
+      try {
+        const r = await fetch("/api/studio/ai-hook", { method: "POST", body: fd });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || "提交失败");
+        pollJob(
+          d.job_id,
+          j => { box.textContent = j.message; },
+          j => {
+            btn.disabled = false;
+            box.className = "banner-msg ok";
+            box.textContent = j.message;
+            if (j.result?.play_url) {
+              document.getElementById("aiTabPreview").innerHTML = `
+                <video controls playsinline src="${j.result.play_url}" style="width:100%; max-height:340px; border-radius:14px; background:#070b14;"></video>
+                <div style="margin-top:8px; display:flex; gap:8px;">
+                  <a class="btn-studio" href="${j.result.download_url}" download>下载成片 MP4</a>
+                  <button type="button" class="btn-outline" onclick="goTab('create')">前往工作台批量混剪</button>
+                </div>`;
+            }
+            loadOverview();
+          },
+          j => { btn.disabled = false; box.className = "banner-msg err"; box.textContent = j.message; }
+        );
+      } catch (e) {
+        btn.disabled = false;
+        box.className = "banner-msg err";
+        box.textContent = e.message;
+      }
+    }
+
+    /* ==================== 爆款链接模仿复刻逻辑 ==================== */
+    let LAST_CLONE_PLAN = null;
+
+    async function runCloneAnalyze() {
+      const url = document.getElementById("cloneUrl").value.trim();
+      const file = document.getElementById("cloneFile").files[0];
+      if (!url && !file) return toast("请粘贴爆款视频链接，或先上传本地参考 MP4");
+
+      const btn = document.getElementById("btnCloneAnalyze");
+      const box = document.getElementById("cloneMsg");
+      btn.disabled = true;
+      box.className = "banner-msg info";
+      box.textContent = "正在下载并执行 FFmpeg 拉片分镜与关键帧提取...";
+
+      const fd = new FormData();
+      fd.append("url", url);
+      fd.append("product", CURRENT.product_code || "krill_oil");
+      fd.append("query", document.getElementById("cloneProdInput").value.trim() || CURRENT.display_name || "南极磷虾油");
+      fd.append("category", CURRENT.category || "");
+      fd.append("channel", _channelForMode());
+      if (file) fd.append("ref_video", file);
+
+      try {
+        const r = await fetch("/api/studio/clone-analyze", { method: "POST", body: fd });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || "拉片失败");
+        pollJob(
+          d.job_id,
+          j => { box.textContent = j.message; },
+          j => {
+            btn.disabled = false;
+            box.className = "banner-msg ok";
+            box.textContent = j.message;
+            renderClonePlan(j.result);
+          },
+          j => { btn.disabled = false; box.className = "banner-msg err"; box.textContent = j.message; }
+        );
+      } catch (e) {
+        btn.disabled = false;
+        box.className = "banner-msg err";
+        box.textContent = e.message;
+      }
+    }
+
+    function renderClonePlan(plan) {
+      if (!plan) return;
+      LAST_CLONE_PLAN = plan;
+      document.getElementById("cloneResult").classList.add("show");
+      document.getElementById("clPlatform").textContent = `${plan.source.platform} · ${plan.meta.aspect}`;
+      document.getElementById("clRefVideo").src = plan.source.ref_play_url;
+      document.getElementById("clPacingPills").innerHTML = `
+        <span class="m-pill brand">总长 ${plan.meta.duration}s</span>
+        <span class="m-pill">切镜 ${plan.pacing.shot_count} 镜</span>
+        <span class="m-pill">均速 ${plan.pacing.avg_cut_sec}s / 镜</span>
+        <span class="m-pill ok">建议复刻 ${plan.pacing.target_duration}s (${plan.meta.aspect})</span>
+      `;
+      document.getElementById("clEngine").textContent = plan.remake.llm_engine;
+      document.getElementById("clSummary").textContent = plan.remake.structure_summary;
+      const trEl = document.getElementById("clOrigTranscript");
+      if (plan.source.transcript) {
+        trEl.style.display = "block";
+        trEl.textContent = "原片提取字幕：" + plan.source.transcript.slice(0, 220);
+      } else {
+        trEl.style.display = "none";
+      }
+
+      document.getElementById("clHookBanner").value = plan.remake.hook_banner || "";
+      document.getElementById("clVoScript").value = plan.remake.vo_script || "";
+      document.getElementById("clAiPrompt").value = plan.remake.ai_hook_prompt || "";
+      const sb = document.getElementById("clSafeBadge");
+      sb.className = plan.remake.compliance_passed ? "m-pill ok" : "m-pill err";
+      sb.textContent = plan.remake.compliance_passed ? "美区合规通过" : "存在敏感词需微调";
+
+      document.getElementById("clShotTotal").textContent = `共提取 ${plan.shots.length} 个分镜关键帧`;
+      document.getElementById("clStoryboard").innerHTML = (plan.shots || []).map(s => `
+        <div class="sb-card">
+          ${s.thumb_url ? `<img src="${s.thumb_url}" alt="Shot ${s.index}" />` : `<div style="height:128px;background:#0f172a;"></div>`}
+          <div class="sb-body">
+            <div class="sb-time">#${s.index} · ${s.start}s → ${s.end}s (${s.duration}s)</div>
+            <div class="sb-role">${s.role}</div>
+            <div class="sb-tip">${s.tip}</div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function sendCloneToAi() {
+      if (!LAST_CLONE_PLAN) return;
+      document.getElementById("aiTabPrompt").value = document.getElementById("clAiPrompt").value;
+      document.getElementById("aiTabAspect").value = LAST_CLONE_PLAN.meta.aspect || "9:16";
+      goTab("ai");
+      toast("已将爆款第 1 镜提示词带入 AI 视频引擎！");
+    }
+
+    async function remakeFromClone() {
+      if (!LAST_CLONE_PLAN) return toast("请先解析一条爆款参考视频");
+      const p = LAST_CLONE_PLAN;
+      const cnt = parseInt(document.getElementById("clBatchCount").value || "3", 10);
+      // 同步参数到主工作台并立即启动全自动批量复刻！
+      CURRENT.product_code = p.remake.product_code || CURRENT.product_code;
+      CURRENT.display_name = p.remake.product_name || CURRENT.display_name;
+      CURRENT.category = p.remake.category || CURRENT.category;
+      document.getElementById("smartInput").value = CURRENT.display_name;
+      setMode(p.remake.recommended_mode || "tiktok");
+      setAspect(p.meta.aspect || "9:16");
+      setDuration(p.pacing.target_duration || 15, false);
+      setBatchCount(cnt);
+      document.getElementById("hookBanner").value = document.getElementById("clHookBanner").value;
+      document.getElementById("voScript").value = document.getElementById("clVoScript").value;
+      updateWordCount();
+      goTab("create");
+      toast(`已载入爆款复刻方案（${p.meta.aspect} · ${p.pacing.target_duration}s × ${cnt}条），正在启动批量渲染！`);
+      runProduce();
     }
 
     fillAiPrompt();

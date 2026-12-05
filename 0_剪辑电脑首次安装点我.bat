@@ -27,7 +27,7 @@ where ffmpeg >nul 2>nul || (
   winget install -e --id Gyan.FFmpeg --accept-package-agreements --accept-source-agreements --silent
 )
 echo [3/4] Installing packages via Tsinghua mirror (fast in China)...
-set "PKGS=fastapi uvicorn python-multipart python-dotenv pydantic httpx pyJianYingDraft edge-tts pillow openpyxl numpy"
+set "PKGS=fastapi uvicorn python-multipart python-dotenv pydantic httpx pyJianYingDraft edge-tts pillow openpyxl numpy yt-dlp"
 "%PY%" -m pip install -U %PKGS% -i https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn || "%PY%" -m pip install -U %PKGS%
 echo [4/4] Initializing multi-category folders and running self-check...
 cd /d "%~dp0"

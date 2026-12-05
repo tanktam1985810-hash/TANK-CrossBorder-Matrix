@@ -29,15 +29,146 @@ import compliance_checker  # noqa: E402
 
 load_dotenv(ROOT_DIR / ".env")
 
-KIE_JOBS_BASE = os.getenv("KIE_API_BASE_URL", "https://api.kie.ai/api/v1/jobs").rstrip("/")
-KIE_UPLOAD_URL = os.getenv("KIE_UPLOAD_URL", "https://kieai.redpandaai.co/api/file-stream-upload")
+AI_VIDEO_MODELS = [
+    {
+        "id": "bytedance/seedance-2",
+        "provider": "kie",
+        "name": "字节 Seedance 2.0（Kie.ai · 主力推荐）",
+        "badge": "原生音画 · 参考图锁包装",
+        "desc": "实测跑通！最适合美区真人 UGC 惊喜开头，保留包装细节并自带地道美音。",
+    },
+    {
+        "id": "magi-2/reference-to-video",
+        "provider": "kie",
+        "name": "MAGI-2 Reference（Kie.ai）",
+        "badge": "自然光影 · 多图参考",
+        "desc": "适合产品开箱、真实手持镜头与柔和自然光场景。",
+    },
+    {
+        "id": "kling-3.0/video",
+        "provider": "kie",
+        "name": "可灵 Kling 3.0 Pro（Kie.ai）",
+        "badge": "电影质感 · 物理极稳",
+        "desc": "高质感产品微距、倒出/开盖/材质反光特写与丝滑运镜。",
+    },
+    {
+        "id": "veo3_fast",
+        "provider": "kie",
+        "name": "Google Veo 3 Fast（Kie.ai）",
+        "badge": "极速出片 · 音画同步",
+        "desc": "欧美实景生活化氛围与人物表演自然，出片速度快。",
+    },
+    {
+        "id": "fal:fal-ai/kling-video/v2/master/image-to-video",
+        "provider": "fal",
+        "name": "可灵 2.0 Master（Fal.ai 直连）",
+        "badge": "图生视频 · 海外高速",
+        "desc": "通过 Fal.ai Key 直连可灵 2.0 Master，适合首帧产品图动画化。",
+    },
+    {
+        "id": "fal:fal-ai/minimax-video/image-to-video",
+        "provider": "fal",
+        "name": "海螺 MiniMax（Fal.ai 直连）",
+        "badge": "流畅动态 · 表情生动",
+        "desc": "通过 Fal.ai Key 直连 MiniMax，人物情绪与手部动作连贯自然。",
+    },
+]
+
+
+def _kie_jobs_base() -> str:
+    return os.getenv("KIE_API_BASE_URL", "https://api.kie.ai/api/v1/jobs").rstrip("/")
+
+
+def _kie_upload_url() -> str:
+    return os.getenv("KIE_UPLOAD_URL", "https://kieai.redpandaai.co/api/file-stream-upload")
 
 
 def _get_api_key() -> str:
     key = os.getenv("KIE_API_KEY", "").strip()
     if not key:
-        raise RuntimeError("未检测到 KIE_API_KEY！请在项目根目录 .env 中配置 KIE_API_KEY=你的密钥。")
+        raise RuntimeError("未检测到 KIE_API_KEY！请在工作台「AI 视频引擎 → API 密钥配置」中填入 Kie.ai Key。")
     return key
+
+
+def _generate_via_fal(
+    *,
+    product: str,
+    prompt: str,
+    fal_model: str,
+    ref_images: list[Path] | None = None,
+    duration: int = 5,
+    aspect_ratio: str = "9:16",
+    scene_tag: str = "",
+    poll_interval: int = 6,
+    timeout_sec: int = 420,
+) -> dict:
+    """支持通过 Fal.ai Queue API 直连可灵 / MiniMax 等海外视频模型"""
+    fal_key = os.getenv("FAL_KEY", "").strip()
+    if not fal_key:
+        raise RuntimeError("未检测到 FAL_KEY！请在工作台「AI 视频引擎 → API 密钥配置」中填入 Fal.ai Key。")
+
+    headers = {"Authorization": f"Key {fal_key}", "Content-Type": "application/json"}
+    payload: dict = {
+        "prompt": prompt,
+        "aspect_ratio": aspect_ratio,
+        "duration": "5" if int(duration) <= 5 else "10",
+    }
+    if ref_images:
+        import base64
+        img_p = ref_images[0]
+        mime = "image/png" if img_p.suffix.lower() == ".png" else "image/jpeg"
+        b64 = base64.b64encode(img_p.read_bytes()).decode("ascii")
+        payload["image_url"] = f"data:{mime};base64,{b64}"
+
+    submit_url = f"https://queue.fal.run/{fal_model.lstrip('/')}"
+    with httpx.Client(timeout=60.0) as client:
+        r = client.post(submit_url, headers=headers, json=payload)
+        r.raise_for_status()
+        sub = r.json()
+        status_url = sub.get("status_url")
+        response_url = sub.get("response_url")
+        req_id = sub.get("request_id", "fal")
+        if not status_url or not response_url:
+            raise RuntimeError(f"Fal.ai 提交任务未返回轮询地址：{sub}")
+
+        t0 = time.time()
+        while time.time() - t0 < timeout_sec:
+            sr = client.get(status_url, headers=headers)
+            sr.raise_for_status()
+            st = (sr.json().get("status") or "").upper()
+            if st == "COMPLETED":
+                break
+            if st in {"FAILED", "CANCELLED"}:
+                raise RuntimeError(f"Fal.ai 生成失败：{sr.json()}")
+            time.sleep(poll_interval)
+        else:
+            raise TimeoutError(f"Fal.ai 生成超时（>{timeout_sec}s）")
+
+        rr = client.get(response_url, headers=headers)
+        rr.raise_for_status()
+        res_data = rr.json()
+        video_url = ((res_data.get("video") or {}).get("url")) or res_data.get("video_url")
+        if not video_url:
+            raise RuntimeError(f"Fal.ai 完成但未返回视频地址：{res_data}")
+
+        hook_dir = ROOT_DIR / "assets" / product / "01_AI_Hook"
+        hook_dir.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        slug = fal_model.replace("/", "_").replace("-", "")[:14]
+        prefix = f"{scene_tag.strip()}_" if scene_tag.strip() else ""
+        out_mp4 = hook_dir / f"{prefix}AIHOOK_fal_{slug}_{ts}.mp4"
+        vr = client.get(video_url, timeout=120.0, follow_redirects=True)
+        vr.raise_for_status()
+        out_mp4.write_bytes(vr.content)
+
+    return {
+        "task_id": req_id,
+        "model": f"fal:{fal_model}",
+        "video_url": video_url,
+        "saved_path": str(out_mp4),
+        "clip_name": out_mp4.name,
+        "reference_urls": [],
+    }
 
 
 def upload_reference_image(image_path: Path, api_key: str) -> str:
@@ -51,7 +182,7 @@ def upload_reference_image(image_path: Path, api_key: str) -> str:
         files = {"file": (image_path.name, f, mime)}
         data = {"uploadPath": "tastake/product-refs", "fileName": image_path.name}
         with httpx.Client(timeout=60.0) as client:
-            resp = client.post(KIE_UPLOAD_URL, headers=headers, files=files, data=data)
+            resp = client.post(_kie_upload_url(), headers=headers, files=files, data=data)
             resp.raise_for_status()
             body = resp.json()
 
@@ -111,6 +242,20 @@ def generate_kie_hook(
     if fatal:
         raise ValueError(f"AI 提示词命中 [{category}/{channel}] 合规红线：{fatal[0]['matched']} -> {fatal[0]['reason']}")
 
+    # 1.5 若选择了 Fal.ai 网关模型，直接走 Fal.ai Queue 通道
+    if model.strip().startswith("fal:"):
+        return _generate_via_fal(
+            product=product,
+            prompt=prompt,
+            fal_model=model.strip()[4:],
+            ref_images=ref_images,
+            duration=duration,
+            aspect_ratio=aspect_ratio,
+            scene_tag=scene_tag,
+            poll_interval=poll_interval,
+            timeout_sec=timeout_sec,
+        )
+
     api_key = _get_api_key()
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -161,6 +306,15 @@ def generate_kie_hook(
                 else:
                     inp["reference_image_urls"] = uploaded_urls
             return {"model": m, "input": inp}
+        if "veo" in m:
+            inp = {
+                "prompt": prompt,
+                "aspectRatio": aspect_ratio,
+                "model": m,
+            }
+            if uploaded_urls:
+                inp["imageUrls"] = uploaded_urls
+            return {"model": m, "input": inp}
         # Kling 3.0 / 其他通用视频模型（注意 Kling 的 image_urls 是首帧，纯场景脚本不传裁剪盒图做首帧）
         return {
             "model": m,
@@ -180,7 +334,7 @@ def generate_kie_hook(
         for m in candidate_models:
             payload = _build_payload(m)
             print(f"🚀 正在向 Kie.ai 提交任务（模型={m}, 时长={duration}s, 比例={aspect_ratio}, 原生音频={generate_audio}）...", flush=True)
-            resp = client.post(f"{KIE_JOBS_BASE}/createTask", headers=headers, json=payload)
+            resp = client.post(f"{_kie_jobs_base()}/createTask", headers=headers, json=payload)
             resp.raise_for_status()
             create_data = resp.json()
             if create_data.get("code") == 200 and (create_data.get("data") or {}).get("taskId"):
@@ -199,7 +353,7 @@ def generate_kie_hook(
     task_info: dict = {}
     with httpx.Client(timeout=60.0) as client:
         while time.time() - start_ts < timeout_sec:
-            r = client.get(f"{KIE_JOBS_BASE}/recordInfo", headers=headers, params={"taskId": task_id})
+            r = client.get(f"{_kie_jobs_base()}/recordInfo", headers=headers, params={"taskId": task_id})
             r.raise_for_status()
             rd = r.json()
             if rd.get("code") != 200:

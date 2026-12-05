@@ -39,9 +39,11 @@ import auto_slice_pool  # noqa: E402
 import batch_mix  # noqa: E402
 import compliance_checker  # noqa: E402
 import grid_splitter  # noqa: E402
+import httpx  # noqa: E402
 import kie_ai_hook  # noqa: E402
 import package_release  # noqa: E402
 import providers  # noqa: E402
+import viral_cloner  # noqa: E402
 
 router = APIRouter(include_in_schema=False)
 
@@ -181,6 +183,16 @@ def serve_grid_image(folder: str, filename: str):
     target = ROOT_DIR / "output" / "grid_splits" / safe_dir / safe_file
     if not target.exists() or not target.is_file():
         raise HTTPException(status_code=404, detail="切图不存在")
+    return FileResponse(str(target))
+
+
+@router.get("/media/clone/{clone_id}/{filename}")
+def serve_clone_media(clone_id: str, filename: str):
+    safe_dir = Path(clone_id).name
+    safe_file = Path(filename).name
+    target = ROOT_DIR / "output" / "_clone_analysis" / safe_dir / safe_file
+    if not target.exists() or not target.is_file():
+        raise HTTPException(status_code=404, detail="爆款拉片资源不存在")
     return FileResponse(str(target))
 
 
@@ -731,27 +743,188 @@ def studio_produce(req: StudioProduceReq):
 
 
 
-# -------------------- 3. Kie.ai AI 开头钩子工坊 --------------------
+# -------------------- 3. 多模型 AI 视频引擎工坊 & API 配置中心 --------------------
+
+def _mask_secret(val: str) -> str:
+    s = (val or "").strip()
+    if not s:
+        return ""
+    if len(s) <= 8:
+        return "*" * len(s)
+    return f"{s[:4]}••••{s[-4:]}"
+
+
+def _write_env_updates(updates: dict[str, str]):
+    """安全更新项目根目录 .env 并立即热更新当前进程 os.environ（无需重启服务）"""
+    env_path = ROOT_DIR / ".env"
+    existing_lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+    applied: set[str] = set()
+    out_lines: list[str] = []
+
+    for line in existing_lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in line:
+            out_lines.append(line)
+            continue
+        k = line.split("=", 1)[0].strip()
+        if k in updates:
+            val = updates[k].strip()
+            out_lines.append(f"{k}={val}")
+            os.environ[k] = val
+            applied.add(k)
+        else:
+            out_lines.append(line)
+
+    for k, val in updates.items():
+        if k not in applied:
+            clean_val = val.strip()
+            out_lines.append(f"{k}={clean_val}")
+            os.environ[k] = clean_val
+
+    env_path.write_text("\n".join(out_lines).rstrip() + "\n", encoding="utf-8")
+
+
+@router.get("/api/studio/ai-config")
+def studio_get_ai_config():
+    """读取已配置的 AI 视频与脚本大模型状态（严格脱敏，绝不明文泄露密钥）"""
+    kie = os.getenv("KIE_API_KEY", "").strip()
+    fal = os.getenv("FAL_KEY", "").strip()
+    gem = os.getenv("GEMINI_API_KEY", "").strip()
+    oai = os.getenv("OPENAI_API_KEY", "").strip()
+    return {
+        "video_models": kie_ai_hook.AI_VIDEO_MODELS,
+        "kie_configured": bool(kie),
+        "kie_masked": _mask_secret(kie),
+        "kie_default_model": os.getenv("KIE_DEFAULT_MODEL", "bytedance/seedance-2").strip() or "bytedance/seedance-2",
+        "kie_base_url": os.getenv("KIE_API_BASE_URL", "https://api.kie.ai/api/v1/jobs").strip(),
+        "fal_configured": bool(fal),
+        "fal_masked": _mask_secret(fal),
+        "gemini_configured": bool(gem),
+        "gemini_masked": _mask_secret(gem),
+        "gemini_model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash",
+        "openai_configured": bool(oai),
+        "openai_masked": _mask_secret(oai),
+        "openai_base_url": os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").strip(),
+        "openai_model": os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini",
+    }
+
+
+class StudioAiConfigReq(BaseModel):
+    kie_api_key: str = Field(default="")
+    kie_default_model: str = Field(default="")
+    kie_base_url: str = Field(default="")
+    fal_key: str = Field(default="")
+    gemini_api_key: str = Field(default="")
+    gemini_model: str = Field(default="")
+    openai_api_key: str = Field(default="")
+    openai_base_url: str = Field(default="")
+    openai_model: str = Field(default="")
+
+
+@router.post("/api/studio/ai-config")
+def studio_save_ai_config(req: StudioAiConfigReq):
+    """网页端安全保存 AI 视频与大模型 API Key 至本地 .env，实时生效免重启"""
+    updates: dict[str, str] = {}
+    if req.kie_api_key.strip():
+        updates["KIE_API_KEY"] = req.kie_api_key.strip()
+    if req.kie_default_model.strip():
+        updates["KIE_DEFAULT_MODEL"] = req.kie_default_model.strip()
+    if req.kie_base_url.strip():
+        updates["KIE_API_BASE_URL"] = req.kie_base_url.strip()
+    if req.fal_key.strip():
+        updates["FAL_KEY"] = req.fal_key.strip()
+    if req.gemini_api_key.strip():
+        updates["GEMINI_API_KEY"] = req.gemini_api_key.strip()
+    if req.gemini_model.strip():
+        updates["GEMINI_MODEL"] = req.gemini_model.strip()
+    if req.openai_api_key.strip():
+        updates["OPENAI_API_KEY"] = req.openai_api_key.strip()
+    if req.openai_base_url.strip():
+        updates["OPENAI_BASE_URL"] = req.openai_base_url.strip()
+    if req.openai_model.strip():
+        updates["OPENAI_MODEL"] = req.openai_model.strip()
+
+    if updates:
+        _write_env_updates(updates)
+    return {"saved": True, "updated_keys": list(updates.keys()), "config": studio_get_ai_config()}
+
+
+class StudioAiTestReq(BaseModel):
+    provider: str = Field(default="kie")  # kie / fal / gemini / openai
+
+
+@router.post("/api/studio/ai-test")
+def studio_test_ai_provider(req: StudioAiTestReq):
+    """快速验证指定 AI 模型网关的 API Key 连通性"""
+    prov = req.provider.strip().lower()
+    try:
+        with httpx.Client(timeout=15.0) as client:
+            if prov == "kie":
+                key = os.getenv("KIE_API_KEY", "").strip()
+                if not key:
+                    return {"ok": False, "message": "未配置 KIE_API_KEY"}
+                base = os.getenv("KIE_API_BASE_URL", "https://api.kie.ai/api/v1/jobs").rstrip("/")
+                r = client.get(f"{base}/recordInfo", headers={"Authorization": f"Bearer {key}"}, params={"taskId": "ping_test"})
+                if r.status_code in (401, 403):
+                    return {"ok": False, "message": f"Kie.ai 鉴权失败（HTTP {r.status_code}），请检查 Key 是否过期"}
+                return {"ok": True, "message": f"Kie.ai 网关连通正常（HTTP {r.status_code}），可用于 Seedance 2.0 / MAGI-2 / 可灵 3.0"}
+            if prov == "fal":
+                key = os.getenv("FAL_KEY", "").strip()
+                if not key:
+                    return {"ok": False, "message": "未配置 FAL_KEY"}
+                r = client.get("https://rest.alpha.fal.ai/tokens/", headers={"Authorization": f"Key {key}"})
+                if r.status_code in (401, 403):
+                    return {"ok": False, "message": f"Fal.ai 鉴权失败（HTTP {r.status_code}）"}
+                return {"ok": True, "message": f"Fal.ai 网关连通正常（HTTP {r.status_code}）"}
+            if prov == "gemini":
+                key = os.getenv("GEMINI_API_KEY", "").strip()
+                if not key:
+                    return {"ok": False, "message": "未配置 GEMINI_API_KEY"}
+                r = client.get(f"https://generativelanguage.googleapis.com/v1beta/models?key={key}")
+                if r.status_code != 200:
+                    return {"ok": False, "message": f"Gemini API 返回 HTTP {r.status_code}，请检查 Key 或网络代理"}
+                return {"ok": True, "message": "Google Gemini API 连通正常，已启用 AI 爆款拉片深度改写！"}
+            if prov == "openai":
+                key = os.getenv("OPENAI_API_KEY", "").strip()
+                if not key:
+                    return {"ok": False, "message": "未配置 OPENAI_API_KEY"}
+                base = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+                r = client.get(f"{base}/models", headers={"Authorization": f"Bearer {key}"})
+                if r.status_code in (401, 403):
+                    return {"ok": False, "message": f"OpenAI 兼容接口鉴权失败（HTTP {r.status_code}）"}
+                return {"ok": True, "message": f"OpenAI 兼容网关连通正常（HTTP {r.status_code}）"}
+        return {"ok": False, "message": f"未知网关：{prov}"}
+    except Exception as exc:
+        return {"ok": False, "message": f"连接异常：{exc}"}
+
 
 @router.post("/api/studio/ai-hook")
 async def studio_generate_ai_hook(
     product: str = Form(...),
     prompt: str = Form(...),
+    model: str = Form(""),
     scene_tag: str = Form("S01_Kitchen"),
     duration: int = Form(4),
     aspect_ratio: str = Form("9:16"),
+    count: int = Form(1),
+    auto_mix_after: bool = Form(False),
+    target_duration: int = Form(15),
+    vo_script: str = Form(""),
+    hook_banner: str = Form(""),
     category: str = Form("supplements"),
     channel: str = Form("tiktok_shop"),
     ref_image: UploadFile | None = File(None),
 ):
-    findings = compliance_checker.check_text(prompt, category=category, channel=channel)
+    cc_channel = "meta_dtc" if channel == "youtube" else channel
+    findings = compliance_checker.check_text(prompt, category=category, channel=cc_channel)
     fatal = [f for f in findings if "致命" in f["level"]]
     if fatal:
         raise HTTPException(
             status_code=422,
-            detail=f"AI 提示词命中 [{category}/{channel}] 合规红线：{fatal[0]['matched']} -> {fatal[0]['reason']}",
+            detail=f"AI 提示词命中 [{category}/{cc_channel}] 合规红线：{fatal[0]['matched']} -> {fatal[0]['reason']}",
         )
 
+    batch_n = max(1, min(5, int(count)))
     saved_ref: Path | None = None
     if ref_image and ref_image.filename:
         ref_dir = ROOT_DIR / "output" / "_studio_uploads"
@@ -760,33 +933,267 @@ async def studio_generate_ai_hook(
         saved_ref = ref_dir / f"{datetime.now().strftime('%H%M%S')}_{safe_fn}"
         saved_ref.write_bytes(await ref_image.read())
 
-    job_id = _create_job("ai_hook", f"AI 钩子生成：{product} ({scene_tag}, {duration}s)")
+    chosen_model_label = model.strip() or os.getenv("KIE_DEFAULT_MODEL", "bytedance/seedance-2")
+    job_id = _create_job("ai_hook", f"AI 视频生成：{product} × {batch_n} ({chosen_model_label}, {duration}s)")
 
     def _worker():
         try:
-            _update_job(job_id, message="正在上传参考图并提交 Kie.ai Seedance 2.0 / MAGI-2 生成（通常需 2~4 分钟）...")
-            res = kie_ai_hook.generate_kie_hook(
-                product=product,
-                prompt=prompt,
-                ref_images=[saved_ref] if saved_ref else [],
-                duration=duration,
-                aspect_ratio=aspect_ratio,
-                generate_audio=True,
-                scene_tag=scene_tag,
-                category=category,
-                channel=channel,
-            )
-            clip_name = res["clip_name"]
-            _update_job(
-                job_id,
-                status="done",
-                message=f"AI 开头钩子已入库独占池：{clip_name}",
-                result={
+            generated_hooks = []
+            for idx in range(1, batch_n + 1):
+                _update_job(
+                    job_id,
+                    message=f"正在调用 [{chosen_model_label}] 生成第 {idx}/{batch_n} 条 AI 视频镜头（约 1~3 分钟）...",
+                )
+                res = kie_ai_hook.generate_kie_hook(
+                    product=product,
+                    prompt=prompt,
+                    model=model.strip(),
+                    ref_images=[saved_ref] if saved_ref else [],
+                    duration=duration,
+                    aspect_ratio=aspect_ratio,
+                    generate_audio=True,
+                    scene_tag=scene_tag,
+                    category=category,
+                    channel=cc_channel,
+                )
+                clip_name = res["clip_name"]
+                generated_hooks.append({
                     "clip_name": clip_name,
                     "model": res["model"],
                     "play_url": f"/media/hooks/{product}/{clip_name}",
                     "download_url": f"/media/hooks/{product}/{clip_name}?download=1",
+                })
+
+            mixed_items = []
+            if auto_mix_after:
+                _update_job(job_id, message=f"AI 开头已入库 {len(generated_hooks)} 条！正在全自动联动实拍素材混剪成片...")
+                eff_fmt = "meta_long" if (aspect_ratio in ("4:5", "16:9") or target_duration >= 30) else "tiktok_15s"
+                combos = batch_mix.build_unique_combos(
+                    product=product,
+                    count=len(generated_hooks),
+                    demo_if_empty=True,
+                    max_overlap=1,
+                    prefer_ai_hook=True,
+                    scene_tag=scene_tag,
+                    hook_source="ai",
+                    ad_format=eff_fmt,
+                    category=category,
+                    channel=cc_channel,
+                )
+                batch_mix.export_ffmpeg(
+                    combos,
+                    vo_script=vo_script,
+                    tts_voice="female_energetic",
+                    burn_subtitles=True,
+                    keep_hook_audio=True,
+                    hook_banner_override=hook_banner,
+                    aspect=aspect_ratio,
+                    category=category,
+                    channel=cc_channel,
+                    target_duration=target_duration,
+                )
+                for item in combos:
+                    mp4_name = f"{item['video_id']}.mp4"
+                    mixed_items.append({
+                        "video_id": item["video_id"],
+                        "play_url": f"/media/rendered/{mp4_name}",
+                        "download_url": f"/media/rendered/{mp4_name}?download=1",
+                        "clips": [c.name for c in item["clips"]],
+                    })
+
+            first_show = mixed_items[0] if mixed_items else generated_hooks[0]
+            msg = (
+                f"AI+混剪一条龙完成：已生成 {len(generated_hooks)} 条 AI 开头并自动混剪出 {len(mixed_items)} 条完整成片！"
+                if mixed_items
+                else f"成功生成 {len(generated_hooks)} 条 AI 开头并入库 01_AI_Hook 独占池！"
+            )
+            _update_job(
+                job_id,
+                status="done",
+                message=msg,
+                result={
+                    "clip_name": generated_hooks[0]["clip_name"],
+                    "model": generated_hooks[0]["model"],
+                    "play_url": first_show["play_url"],
+                    "download_url": first_show["download_url"],
+                    "hooks": generated_hooks,
+                    "mixed_items": mixed_items,
                 },
+            )
+        except Exception as exc:
+            _update_job(job_id, status="error", message=str(exc), error=traceback.format_exc()[-600:])
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return {"job_id": job_id, "status": "running"}
+
+
+# -------------------- 3.5 素材拍摄指导中心 & 爆款链接模仿复刻 --------------------
+
+SHOOTING_GUIDES_BY_CATEGORY = {
+    "supplements": {
+        "label": "膳食保健品（磷虾油 / 软糖 / 专注小袋）",
+        "golden_rule": "绝不出现治愈/药效/FDA认证字样！核心拍『感官爽感 + 撕开即食便携 + 对比旧大药丸的麻烦』。",
+        "stages": [
+            {"stage": "01_Hook", "title": "黄金前 3 秒钩子", "target": 6, "dur": "3~4秒", "framing": "近景/第一视角", "shots": ["手撕独立小袋瞬间特写（听清脆撕开声）", "把笨重大药瓶推开，换上精致随身小袋", "红宝石软胶囊倾倒在干净白瓷碟的高光慢动作"]},
+            {"stage": "02_Pain", "title": "痛点场景代入", "target": 6, "dur": "3~4秒", "framing": "中景生活化", "shots": ["桌上凌乱的 4-5 个大塑料瓶，手拿一把大药丸皱眉", "午后办公桌犯困/通勤包塞不下大瓶子的真实瞬间", "拍完鱼油皱眉暗示鱼腥反胃（不靠夸张病态表演）"]},
+            {"stage": "03_Product", "title": "核心产品与质地展示", "target": 8, "dur": "3~5秒", "framing": "4K 微距特写", "shots": ["清晰展示外盒正面 Logo + 2+1 / 双舱结构特写", "单手顺滑滑入口袋或随身化妆包（突出便携）", "咀嚼软胶囊 / 薄荷清口片放在掌心的清晰特写"]},
+            {"stage": "04_CTA", "title": "结尾定格与下单引导", "target": 5, "dur": "3~4秒", "framing": "桌面定格/手持", "shots": ["整盒 + 拆开的几小袋整齐铺在阳光白桌面慢推镜头", "手指轻点包装盒后微笑点头，留出底部字幕安全区"]},
+            {"stage": "05_Proof", "title": "高频复购/实测信任", "target": 5, "dur": "3~5秒", "framing": "自然窗光实拍", "shots": ["日历/晨间咖啡旁每天一袋的连续打卡仪式感", "车内杯架 / 健身包 / 登机随身袋多场景露出"]},
+            {"stage": "06_Offer", "title": "礼盒/多盒套装促销", "target": 4, "dur": "3~4秒", "framing": "俯拍平铺", "shots": ["3 盒囤货装整齐排列开箱特写（适配 Meta 独立站长广告）", "快速翻看整盒 30 袋独立分装的数量感"]},
+        ],
+    },
+    "health_tech": {
+        "label": "健康智能硬件（智能戒指 / 筋膜枪 / 助眠仪）",
+        "golden_rule": "绝不宣称医疗级诊断/替代医院仪器！核心拍『轻薄佩戴无感 + 手机 App 丝滑数据联动 + 高级工业设计』。",
+        "stages": [
+            {"stage": "01_Hook", "title": "黄金前 3 秒视觉冲击", "target": 6, "dur": "3~4秒", "framing": "极近微距", "shots": ["把笨重运动手表摘下放到一旁，单手戴上极简钛金属戒指", "水龙头冲洗或洗手防水实测瞬间（强视觉吸睛）"]},
+            {"stage": "02_Pain", "title": "传统穿戴痛点", "target": 5, "dur": "3~4秒", "framing": "中景自然光", "shots": ["睡觉戴大手表硌手腕、半夜亮屏刺眼、天天找充电线"]},
+            {"stage": "03_Product", "title": "质感与 App 联动演示", "target": 8, "dur": "3~5秒", "framing": "微距 + 屏拍", "shots": ["360° 慢转展示金属拉丝质感与内圈光学传感器", "手指轻触设备后，手机 App 丝滑刷新每日状态曲线"]},
+            {"stage": "04_CTA", "title": "场景收口定格", "target": 5, "dur": "3~4秒", "framing": "桌面美学", "shots": ["充电仓合盖清脆声 + 整套开箱配件高级摆拍"]},
+            {"stage": "05_Proof", "title": "全天候实测画面", "target": 5, "dur": "3~5秒", "framing": "多场景快切", "shots": ["打字办公、健身举铁、睡前翻书三个场景丝滑切换"]},
+            {"stage": "06_Offer", "title": "礼盒与多色选择", "target": 4, "dur": "3~4秒", "framing": "俯拍开箱", "shots": ["不同配色/尺码同框展示 + 精致磁吸充电盒开箱"]},
+        ],
+    },
+    "digital_tech": {
+        "label": "数码 3C 配件（磁吸快充 / 桌面好物 / 耳机）",
+        "golden_rule": "突出『咔嗒一声机械爽感 + 桌面从杂乱到极简的强烈对比 + 出差一机多充』！",
+        "stages": [
+            {"stage": "01_Hook", "title": "前 3 秒爽感钩子", "target": 6, "dur": "3~4秒", "framing": "特写 + 收音", "shots": ["磁吸『咔嗒』吸附瞬间 + 手机屏幕立刻弹出充电动画", "把一团打结的数据线扫出桌面，放上巴掌大折叠快充"]},
+            {"stage": "02_Pain", "title": "杂乱桌面痛点", "target": 5, "dur": "3~4秒", "framing": "俯拍对比", "shots": ["酒店床头只有一个插座，手机手表耳机抢着充电的尴尬"]},
+            {"stage": "03_Product", "title": "折叠变形与核心细节", "target": 8, "dur": "3~5秒", "framing": "多角度微距", "shots": ["单手展开/折叠阻尼感特写 + 同时充 3 台设备实拍", "装进牛仔裤口袋或登机收纳包展示超薄厚度"]},
+            {"stage": "04_CTA", "title": "极简桌面定格", "target": 5, "dur": "3~4秒", "framing": "45° 斜拍", "shots": ["MacBook + 咖啡 + 正在充电的磁吸支架高颜值桌搭"]},
+            {"stage": "05_Proof", "title": "实测吸力与便携", "target": 5, "dur": "3~5秒", "framing": "实测手持", "shots": ["吸住手机轻晃测试稳固度 + 横屏追剧支架模式演示"]},
+            {"stage": "06_Offer", "title": "套装与配件全家福", "target": 4, "dur": "3~4秒", "framing": "开箱俯拍", "shots": ["主体 + 编织线 + 收纳袋开箱展示"]},
+        ],
+    },
+    "general_ecom": {
+        "label": "通用跨境好物（家居 / 美妆 / 户外 / 宠物）",
+        "golden_rule": "前 3 秒先给结果对比，中段 2.5~3 秒一换景，保证光线明亮干净、主体占画面 60% 以上。",
+        "stages": [
+            {"stage": "01_Hook", "title": "前 3 秒视觉抓手", "target": 6, "dur": "3~4秒", "framing": "近景强对比", "shots": ["使用前后的直接视觉对比 / 最解压的核心功能瞬间"]},
+            {"stage": "02_Pain", "title": "日常痛点重现", "target": 5, "dur": "3~4秒", "framing": "第一视角", "shots": ["旧产品难用、占地方、清理麻烦的真实 3 秒画面"]},
+            {"stage": "03_Product", "title": "细节做工与使用步骤", "target": 8, "dur": "3~5秒", "framing": "多景别组合", "shots": ["开箱质感 + 关键材质微距 + 单手操作演示"]},
+            {"stage": "04_CTA", "title": "高颜值定格转化", "target": 5, "dur": "3~4秒", "framing": "中近景", "shots": ["产品放在干净明亮的真实居家环境中定格展示"]},
+            {"stage": "05_Proof", "title": "实测耐久与真实场景", "target": 5, "dur": "3~5秒", "framing": "手持实拍", "shots": ["不同房间/户外实际使用，增强真实 UGC 信任感"]},
+            {"stage": "06_Offer", "title": "多件组合与礼盒装", "target": 4, "dur": "3~4秒", "framing": "俯拍开箱", "shots": ["完整包装与赠品配件同框，提升客单转化"]},
+        ],
+    },
+}
+
+SCENE_TAGS_GUIDE = [
+    {"tag": "S01_Kitchen", "name": "阳光厨房白桌", "tip": "自然窗光 + 干净白色/木质台面，最适合保健品与生活好物"},
+    {"tag": "S02_Office", "name": "现代办公桌", "tip": "笔记本 + 冰美式 + 极简桌面，最适合 3C 与白领提神产品"},
+    {"tag": "S03_Mall", "name": "商场货架开箱", "tip": "欧美真实超市/零售货架氛围，配合 AI 惊喜发现开头无缝衔接"},
+    {"tag": "S04_CarGym", "name": "通勤车内/健身房", "tip": "方向盘/杯架/运动包实拍，强化随身便携与高效节奏"},
+    {"tag": "S05_Bedside", "name": "暖光卧室床头", "tip": "2700K 暖光台灯氛围，最适合助眠软糖与健康穿戴晚间场景"},
+    {"tag": "S06_Macro", "name": "万能微距特写", "tip": "纯色干净背景拍质地/倒出/开盖，可无缝插进任何场景视频"},
+]
+
+
+@router.get("/api/studio/shooting-guide")
+def studio_shooting_guide(product: str = "krill_oil", category: str = ""):
+    """动态输出当前产品的实拍素材拍摄指导单 + 实时缺镜诊断进度"""
+    safe_prod = _safe_slug(product)
+    meta = batch_mix.get_product_meta(safe_prod)
+    eff_cat = category.strip() or meta.get("category", "general_ecom")
+    tpl = SHOOTING_GUIDES_BY_CATEGORY.get(eff_cat) or SHOOTING_GUIDES_BY_CATEGORY["general_ecom"]
+
+    pdir = ROOT_DIR / "assets" / safe_prod
+    stages_out = []
+    total_have = 0
+    total_target = 0
+    for st in tpl["stages"]:
+        files = batch_mix.list_media(pdir / st["stage"], batch_mix.VIDEO_EXTS)
+        have = len(files)
+        target = st["target"]
+        total_have += min(have, target)
+        total_target += target
+        stages_out.append({
+            **st,
+            "have": have,
+            "missing": max(0, target - have),
+            "ready": have >= target,
+            "sample_files": [f.name for f in files[-3:]],
+        })
+
+    ai_cnt = len(batch_mix.list_media(pdir / "01_AI_Hook", batch_mix.VIDEO_EXTS))
+    creator_cnt = len(batch_mix.list_media(pdir / "01_Creator_Hook", batch_mix.VIDEO_EXTS))
+    readiness = round((total_have / max(1, total_target)) * 100)
+
+    return {
+        "product_code": safe_prod,
+        "product_name": meta.get("name", safe_prod),
+        "category": eff_cat,
+        "category_label": tpl["label"],
+        "golden_rule": tpl["golden_rule"],
+        "readiness_pct": readiness,
+        "ai_hook_count": ai_cnt,
+        "creator_hook_count": creator_cnt,
+        "camera_specs": [
+            "分辨率与帧率：手机开启 4K 30fps（慢动作特写开 60fps），彻底关闭美颜滤镜保持原生清晰度",
+            "单镜时长：每段实拍稳拍 3.5~5 秒，首尾各多留 0.5 秒定格（或直接拍 30 秒长镜交给系统防虚焦自动拆条）",
+            "安全区规范：主体尽量居中偏中上，底部留出 25% 字幕与小黄车安全区，右侧留出 15% 点赞图标安全区",
+            "文件名加场景前缀（如 S01_Kitchen_01.mp4），系统混剪时会自动同场景匹配，AI 开头与实拍无缝丝滑过渡",
+        ],
+        "scene_tags": SCENE_TAGS_GUIDE,
+        "stages": stages_out,
+    }
+
+
+@router.post("/api/studio/clone-analyze")
+async def studio_clone_analyze(
+    url: str = Form(""),
+    product: str = Form("krill_oil"),
+    query: str = Form(""),
+    category: str = Form(""),
+    channel: str = Form("tiktok_shop"),
+    ref_video: UploadFile | None = File(None),
+):
+    """爆款视频链接 / 本地参考视频一键拉片解析 + 复刻脚本与分镜方案生成"""
+    if not url.strip() and not (ref_video and ref_video.filename):
+        raise HTTPException(status_code=400, detail="请粘贴爆款视频链接（TikTok/YouTube/Reels/小红书/抖音），或上传本地参考视频 MP4。")
+
+    safe_prod = _safe_slug(product)
+    meta = batch_mix.get_product_meta(safe_prod)
+    eff_cat = category.strip() or meta.get("category", "general_ecom")
+    prod_name = (query.strip() or meta.get("name") or safe_prod)
+
+    saved_local: Path | None = None
+    if ref_video and ref_video.filename:
+        up_dir = ROOT_DIR / "output" / "_studio_uploads"
+        up_dir.mkdir(parents=True, exist_ok=True)
+        safe_fn = SAFE_NAME_RE.sub("_", Path(ref_video.filename).name)
+        saved_local = up_dir / f"CLONE_{datetime.now().strftime('%H%M%S')}_{safe_fn}"
+        saved_local.write_bytes(await ref_video.read())
+
+    job_id = _create_job("clone", f"爆款拉片复刻：{url[:36] or (ref_video.filename if ref_video else '参考视频')}")
+
+    def _worker():
+        try:
+            _update_job(job_id, message="正在下载并拉片拆解爆款视频镜头与关键帧（约 10~30 秒）...")
+            rec = _auto_recognize_product(prod_name, channel=channel, variant=0, target_duration=15)
+            plan = viral_cloner.analyze_and_build_clone_plan(
+                product_code=rec["product_code"],
+                product_name=rec["display_name"],
+                category=eff_cat or rec["category"],
+                channel=channel,
+                fallback_banner=rec["suggested_banner"],
+                fallback_vo=rec["suggested_vo"],
+                url=url.strip(),
+                local_video_path=saved_local,
+            )
+            # 按原片实际时长再精确扩写本地兜底口播，保证字数和原片严丝合缝
+            td = plan["pacing"]["target_duration"]
+            if td != 15 and plan["remake"]["llm_engine"].startswith("本地"):
+                rec_td = _auto_recognize_product(prod_name, channel=plan["remake"]["recommended_mode"] if plan["remake"]["recommended_mode"] == "youtube" else channel, variant=0, target_duration=td)
+                plan["remake"]["vo_script"] = rec_td["suggested_vo"]
+                plan["remake"]["hook_banner"] = rec_td["suggested_banner"]
+
+            _update_job(
+                job_id,
+                status="done",
+                message=f"拉片拆解完成！共识别 {plan['pacing']['shot_count']} 个爆款镜头（{plan['meta']['duration']}s · {plan['meta']['aspect']}），复刻脚本与分镜已就绪！",
+                result=plan,
             )
         except Exception as exc:
             _update_job(job_id, status="error", message=str(exc), error=traceback.format_exc()[-600:])
