@@ -1295,6 +1295,99 @@ def _infer_clip_stage(video_path: Path, rr_index: int, import_mode: str = "smart
     return BALANCED_STAGES[rr_index % len(BALANCED_STAGES)]
 
 
+@router.get("/api/studio/suggest-local-folders")
+def studio_suggest_local_folders():
+    """快速扫描本机 Downloads / Desktop / Videos 下的真实视频素材文件夹，供 1 秒零拷贝直扫导入"""
+    home = Path.home()
+    roots = [home / "Downloads", home / "Desktop", home / "Videos"]
+    found: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def _scan_dir(d: Path, depth: int):
+        if depth > 2 or not d.exists() or not d.is_dir():
+            return
+        if d.name.startswith(".") or d.name in {"TASTAKE_TK_Workflow", "TANK_CrossBorder_Matrix", "node_modules", "__pycache__"}:
+            return
+        try:
+            vids = [p for p in d.iterdir() if p.is_file() and p.suffix.lower() in batch_mix.VIDEO_EXTS]
+            if vids:
+                key = str(d.resolve())
+                if key not in seen:
+                    seen.add(key)
+                    found.append({"name": d.name, "path": str(d), "video_count": len(vids)})
+            if depth < 2:
+                for sub in sorted(d.iterdir(), key=lambda x: x.name.lower()):
+                    if sub.is_dir():
+                        _scan_dir(sub, depth + 1)
+        except Exception:
+            pass
+
+    for r in roots:
+        _scan_dir(r, 0)
+    found.sort(key=lambda x: x["video_count"], reverse=True)
+    return {"folders": found[:10]}
+
+
+@router.post("/api/studio/upload-folder-clip")
+async def studio_upload_folder_clip(
+    product: str = Form(...),
+    rel_path: str = Form(""),
+    rr_index: int = Form(0),
+    auto_slice_long: bool = Form(True),
+    scene_tag: str = Form(""),
+    mode: str = Form("smart"),
+    file: UploadFile = File(...),
+):
+    """配合浏览器原生 webkitdirectory 文件夹选择器：支持整文件夹自动分类入库 + 长片自动防虚焦拆条"""
+    safe_prod = _safe_slug(product)
+    batch_mix.init_workspace([safe_prod])
+    rel = Path(rel_path.replace("\\", "/")) if rel_path.strip() else Path(file.filename or "clip.mp4")
+    clean_name = SAFE_NAME_RE.sub("_", rel.name)
+    prefix = f"{scene_tag.strip()}_" if scene_tag.strip() and not clean_name.lower().startswith(scene_tag.strip().lower()) else ""
+    final_name = f"{prefix}{clean_name}"
+
+    stage = _infer_clip_stage(rel, rr_index=rr_index, import_mode=mode)
+    prod_dir = ROOT_DIR / "assets" / safe_prod
+    dest_dir = prod_dir / stage
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest_file = dest_dir / final_name
+
+    # 先落盘到临时目录探测时长，决定直接归档还是防虚焦自动拆条
+    tmp_dir = ROOT_DIR / "output" / "_studio_uploads" / f"dir_up_{uuid.uuid4().hex[:8]}"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    tmp_file = tmp_dir / final_name
+    try:
+        tmp_file.write_bytes(await file.read())
+        dur, _ = batch_mix._probe_video_meta(tmp_file)
+        if mode == "smart" and auto_slice_long and dur > 14.0 and stage not in ("01_Creator_Hook", "01_AI_Hook"):
+            sliced = auto_slice_pool.slice_pool(
+                src_dir=tmp_dir,
+                product=safe_prod,
+                max_slices=12,
+                clip_dur=4.2,
+                min_sharpness=55.0,
+            )
+            return {
+                "status": "sliced",
+                "filename": final_name,
+                "duration": round(dur, 1),
+                "added": sliced,
+                "stage": "auto_sliced",
+            }
+        if dest_file.exists():
+            return {"status": "duplicate", "filename": final_name, "stage": stage, "added": 0}
+        shutil.move(str(tmp_file), str(dest_file))
+        return {
+            "status": "imported",
+            "filename": final_name,
+            "duration": round(dur, 1),
+            "stage": stage,
+            "added": 1,
+        }
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 @router.post("/api/studio/pick-local-folder")
 def studio_pick_local_folder(title: str = "选择本地素材文件夹（自动递归扫描视频）"):
     """调用 Windows 原生置顶文件夹选择弹窗，让用户直接点选本地素材目录"""
