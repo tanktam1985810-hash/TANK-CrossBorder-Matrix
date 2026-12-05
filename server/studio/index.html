@@ -789,10 +789,294 @@
       z-index: 99;
     }
 
+    /* 批量自动化控制条 + 双模式本地文件夹导入栏 */
+    .batch-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      padding: 11px 14px;
+      margin-bottom: 14px;
+      border-radius: 13px;
+      background: linear-gradient(90deg, rgba(79, 70, 229, 0.06), rgba(14, 165, 233, 0.05));
+      border: 1px solid rgba(79, 70, 229, 0.16);
+    }
+    .batch-checks {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+    .batch-checks label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .batch-custom {
+      width: 58px;
+      padding: 4px 7px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      color: var(--ink);
+      outline: none;
+    }
+    .batch-custom:focus { border-color: var(--brand); }
+
+    .ingest-row {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .folder-card {
+      border: 1.5px solid rgba(79, 70, 229, 0.25);
+      background: linear-gradient(135deg, rgba(79, 70, 229, 0.06) 0%, rgba(14, 165, 233, 0.06) 100%);
+      border-radius: 13px;
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .folder-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .folder-ico {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #312e81, #4f46e5);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.26);
+    }
+    .folder-acts {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .batch-actions {
+      display: none;
+      margin-top: 10px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .batch-actions.show { display: flex; }
+
+    /* 开机科技感欢迎弹框 */
+    .welcome-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      background: rgba(5, 9, 20, 0.72);
+      backdrop-filter: blur(14px) saturate(140%);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      animation: fadeIn 0.22s ease;
+    }
+    .welcome-mask.open { display: flex; }
+    .welcome-card {
+      width: 100%;
+      max-width: 820px;
+      background: linear-gradient(180deg, #0b1122 0%, #070b16 100%);
+      border: 1px solid rgba(99, 102, 241, 0.34);
+      border-radius: 26px;
+      overflow: hidden;
+      color: #f8fafc;
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(56, 189, 248, 0.14) inset;
+      position: relative;
+      animation: modalPop 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes modalPop {
+      from { opacity: 0; transform: translateY(14px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .welcome-hero {
+      position: relative;
+      height: 236px;
+      background: #060a15;
+      overflow: hidden;
+    }
+    .welcome-hero img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 42%;
+      display: block;
+      filter: brightness(0.96) contrast(1.06);
+    }
+    .welcome-hero::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(6, 10, 22, 0.12) 0%, rgba(7, 11, 22, 0.55) 60%, #0a1020 100%);
+    }
+    .welcome-close {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      z-index: 4;
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(10, 15, 28, 0.65);
+      backdrop-filter: blur(8px);
+      color: #e2e8f0;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: all 0.16s;
+    }
+    .welcome-close:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
+    .welcome-hero-overlay {
+      position: absolute;
+      left: 28px;
+      right: 28px;
+      bottom: 18px;
+      z-index: 3;
+    }
+    .w-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      background: rgba(14, 165, 233, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 4px 11px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+      backdrop-filter: blur(8px);
+    }
+    .w-title {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.4px;
+      line-height: 1.25;
+      color: #ffffff;
+    }
+    .w-title span {
+      background: linear-gradient(90deg, #818cf8, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .w-sub {
+      font-size: 13px;
+      color: #cbd5e1;
+      margin-top: 5px;
+      line-height: 1.5;
+    }
+    .welcome-body {
+      padding: 20px 28px 24px;
+    }
+    .w-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .w-feat {
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 15px;
+      padding: 14px 15px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      transition: border-color 0.18s, background 0.18s;
+    }
+    .w-feat:hover {
+      border-color: rgba(99, 102, 241, 0.45);
+      background: rgba(79, 70, 229, 0.1);
+    }
+    .w-ico {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(79, 70, 229, 0.34), rgba(56, 189, 248, 0.24));
+      border: 1px solid rgba(129, 140, 248, 0.4);
+      color: #a5b4fc;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .w-ft { font-size: 13.5px; font-weight: 700; color: #f8fafc; margin-bottom: 3px; }
+    .w-fd { font-size: 12px; color: #94a3b8; line-height: 1.5; }
+    .welcome-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .w-skip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: #94a3b8;
+      cursor: pointer;
+    }
+    .w-btns { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .w-btn-ghost {
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 10px 16px;
+      border-radius: 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.16s;
+    }
+    .w-btn-ghost:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(129, 140, 248, 0.6); }
+    .w-btn-cta {
+      border: none;
+      background: linear-gradient(135deg, #4f46e5 0%, #0284c7 100%);
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: 700;
+      padding: 10px 22px;
+      border-radius: 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 10px 26px rgba(79, 70, 229, 0.45), inset 0 1px 0 rgba(255,255,255,0.28);
+      transition: all 0.16s;
+    }
+    .w-btn-cta:hover { transform: translateY(-1px); filter: brightness(1.08); }
+
     @media (max-width: 1020px) {
       header { grid-template-columns: 1fr auto; padding: 0 18px; }
       .header-right .status-pill { display: none; }
-      .studio-layout, .tools-grid, .format-grid, .g2, .g3 { grid-template-columns: 1fr; }
+      .studio-layout, .tools-grid, .format-grid, .g2, .g3, .ingest-row, .w-grid { grid-template-columns: 1fr; }
       .monitor-card { position: static; }
       .shell { padding: 20px 18px; }
     }
@@ -829,6 +1113,10 @@
         <span id="aiDot" class="pulse-dot"></span>
         <span id="aiStat">引擎就绪</span>
       </div>
+      <button class="btn-outline" onclick="openWelcomeModal()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        系统优势
+      </button>
       <button class="btn-outline" onclick="document.getElementById('sharePop').classList.toggle('open')">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         团队直连
@@ -964,18 +1252,43 @@
             </div>
           </div>
 
-          <!-- 口播剪辑专属：拖入真人口播原片（仅选「口播剪辑」时展开） -->
-          <div id="talkPanel" class="talk-panel" onclick="document.getElementById('talkFile').click()">
-            <div class="dz-left">
+          <!-- 批量全自动出片控制条（一级核心入口） -->
+          <div class="batch-strip">
+            <div class="ctrl-group">
+              <span class="ctrl-lbl" style="color:var(--brand); font-weight:700;">批量全自动</span>
+              <div class="pill-seg">
+                <button type="button" class="p-btn active" id="cnt-1" onclick="setBatchCount(1)">1条</button>
+                <button type="button" class="p-btn" id="cnt-3" onclick="setBatchCount(3)">3条</button>
+                <button type="button" class="p-btn" id="cnt-5" onclick="setBatchCount(5)">5条</button>
+                <button type="button" class="p-btn" id="cnt-10" onclick="setBatchCount(10)">10条</button>
+                <button type="button" class="p-btn" id="cnt-20" onclick="setBatchCount(20)">20条</button>
+              </div>
+              <input id="countNum" class="batch-custom" type="number" min="1" max="30" value="1" oninput="syncBatchPills(this.value)" title="支持一次批量生成 1~30 条" />
+            </div>
+            <div class="batch-checks">
+              <label title="批量出片时，第2条起自动切换不同卖点角度英文口播，避免千篇一律"><input type="checkbox" id="autoRotateScripts" checked /> 自动轮换多角度口播</label>
+              <label title="批量出片时自动轮换美式男女配音音色"><input type="checkbox" id="autoRotateVoices" /> 轮换音色</label>
+            </div>
+          </div>
+
+          <!-- 口播剪辑专属：单条上传 + 批量导入本地口播文件夹 -->
+          <div id="talkPanel" class="talk-panel">
+            <div class="dz-left" style="cursor:pointer; flex:1;" onclick="document.getElementById('talkFile').click()">
               <div class="dz-ico" style="color:var(--brand);">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
               </div>
               <div>
-                <div class="dz-t" id="talkTitle">拖入或选择真人口播原片（A-Roll）</div>
-                <div class="dz-s" id="talkSub">完整保留口播原声不断流，自动按 2.8 秒节奏穿插产品实拍 B-Roll 画面（不上传则默认选用素材库最新达人/AI原片）</div>
+                <div class="dz-t" id="talkTitle">拖入或导入口播原片（A-Roll · 支持单条与批量文件夹）</div>
+                <div class="dz-s" id="talkSub">保留真人口播原声不断流，按节奏自动穿插产品 B-Roll 画面（批量条数 > 1 时自动生成多组不同切镜或轮换多条口播）</div>
               </div>
             </div>
-            <span class="btn-outline" style="padding:6px 12px; flex-shrink:0;">上传口播</span>
+            <div style="display:flex; gap:7px; flex-shrink:0; flex-wrap:wrap;">
+              <button type="button" class="btn-studio" style="padding:7px 12px; font-size:12px;" onclick="pickAndImportLocalFolder('talking_head')">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+                导入本地口播文件夹
+              </button>
+              <button type="button" class="btn-outline" style="padding:7px 11px; font-size:12px;" onclick="document.getElementById('talkFile').click()">单条上传</button>
+            </div>
             <input id="talkFile" type="file" accept="video/*" style="display:none;" onchange="uploadTalkingHead(this.files[0])" />
           </div>
 
@@ -1000,19 +1313,46 @@
             <div id="ccMsg" class="banner-msg"></div>
           </div>
 
-          <!-- 真实 HTML5 拖拽上传区 -->
-          <div id="inlineDrop" class="dropzone" onclick="document.getElementById('quickFiles').click()">
-            <div class="dz-left">
-              <div class="dz-ico">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+          <!-- 双模式素材导入区：一键自动导入本地文件夹 + 拖拽上传 -->
+          <div class="ingest-row">
+            <div class="folder-card">
+              <div class="folder-head">
+                <div class="folder-ico">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M12 10v6"/><path d="m9 13 3-3 3 3"/></svg>
+                </div>
+                <div>
+                  <div class="dz-t">自动导入本地素材文件夹</div>
+                  <div class="dz-s">一键选中电脑目录，自动分类归档 + 长原片防虚焦拆条</div>
+                </div>
               </div>
-              <div>
-                <div class="dz-t">拖拽或点击上传实拍 / 达人素材 (.mp4 / .mov)</div>
-                <div class="dz-s" id="dropHint">支持直接从电脑文件夹拖入多段视频，自动归入当前产品素材库</div>
+              <div class="folder-acts">
+                <button type="button" class="btn-studio" id="btnPickFolder" style="padding:7px 13px; font-size:12.5px;" onclick="pickAndImportLocalFolder('smart')">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+                  选择本地文件夹自动导入
+                </button>
+                <label style="font-size:11.5px; color:var(--ink-2); display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+                  <input type="checkbox" id="autoSliceLong" checked /> 长片自动拆条
+                </label>
               </div>
             </div>
-            <span class="btn-outline" style="padding:6px 12px;">选择文件</span>
-            <input id="quickFiles" type="file" accept="video/*" multiple style="display:none;" onchange="handleUploadFiles(this.files)" />
+
+            <div id="inlineDrop" class="dropzone" style="margin-top:0; flex-direction:column; align-items:stretch; justify-content:space-between; gap:10px;" onclick="document.getElementById('quickFiles').click()">
+              <div class="dz-left">
+                <div class="dz-ico">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                </div>
+                <div>
+                  <div class="dz-t">或拖拽 / 上传实拍视频</div>
+                  <div class="dz-s" id="dropHint">支持多选或局域网同事直接选择本地文件夹上传</div>
+                </div>
+              </div>
+              <div style="display:flex; gap:7px; flex-wrap:wrap;" onclick="event.stopPropagation()">
+                <button type="button" class="btn-outline" style="padding:6px 11px; font-size:12px;" onclick="document.getElementById('quickFiles').click()">选择视频</button>
+                <button type="button" class="btn-outline" style="padding:6px 11px; font-size:12px;" onclick="document.getElementById('quickFolderUpload').click()">网页传整个目录</button>
+              </div>
+              <input id="quickFiles" type="file" accept="video/*" multiple style="display:none;" onchange="handleUploadFiles(this.files)" />
+              <input id="quickFolderUpload" type="file" webkitdirectory directory multiple style="display:none;" onchange="handleUploadFiles(this.files)" />
+            </div>
           </div>
           <div id="upMsg" class="banner-msg"></div>
 
@@ -1050,15 +1390,11 @@
             <summary>
               <span class="acc-left">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-                精细控制（批量条数 · 音色 · 场景锁定 · 达人开头）
+                精细控制（美式音色 · 场景锁定 · 达人开头 · 防重策略）
               </span>
               <span style="color:var(--muted); font-size:11.5px;">展开</span>
             </summary>
-            <div class="g3" style="margin-bottom:10px;">
-              <div>
-                <label class="f-lbl">批量条数</label>
-                <input id="countNum" class="ipt" type="number" min="1" max="15" value="1" />
-              </div>
+            <div class="g2" style="margin-bottom:10px;">
               <div>
                 <label class="f-lbl">美式配音音色</label>
                 <select id="voiceSel" class="ipt">
@@ -1103,7 +1439,7 @@
 
           <button type="button" class="btn-brand" id="btnProduce" onclick="runProduce()">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-            立即生成不重复视频
+            <span id="btnProduceText">立即生成不重复视频</span>
           </button>
 
           <!-- 实时渲染分步进度 -->
@@ -1113,11 +1449,12 @@
               <span style="color:#cbd5e1;">→</span>
               <span class="st-chip" id="st2">● 2. 美音与字幕</span>
               <span style="color:#cbd5e1;">→</span>
-              <span class="st-chip" id="st3">● 3. 合成成片</span>
+              <span class="st-chip" id="st3">● 3. 批量合成成片</span>
             </div>
             <div class="step-msg" id="stepMsg">正在初始化任务...</div>
           </div>
           <div id="runMsg" class="banner-msg"></div>
+          <div id="batchActions" class="batch-actions"></div>
         </div>
 
         <!-- 右侧：Studio 监视器舞台 -->
@@ -1172,7 +1509,10 @@
           </div>
           <div style="margin-bottom:14px;">
             <label class="f-lbl">本机原片文件夹路径</label>
-            <input id="slSrc" class="ipt" type="text" placeholder="例如：C:\Users\tanke\Downloads\今日素材\磷虾油素材‘" />
+            <div style="display:flex; gap:8px;">
+              <input id="slSrc" class="ipt" type="text" placeholder="点击右侧按钮直接选择本地电脑文件夹..." style="flex:1;" />
+              <button type="button" class="btn-outline" style="white-space:nowrap;" onclick="pickFolderInto('slSrc')">浏览选择</button>
+            </div>
           </div>
           <button class="btn-studio" onclick="doSlice()">开始防虚焦拆条</button>
           <div id="slMsg" class="banner-msg"></div>
@@ -1227,6 +1567,86 @@
         <div id="galleryGrid" class="gallery-grid"></div>
       </div>
     </section>
+  </div>
+
+  <!-- ==================== 开机科技感系统优势欢迎弹框 ==================== -->
+  <div id="welcomeModal" class="welcome-mask" onclick="if(event.target===this) closeWelcomeModal()">
+    <div class="welcome-card">
+      <div class="welcome-hero">
+        <img src="/studio-assets/hero_tech.jpg" alt="TANK 全自动化跨境视频工厂" />
+        <button type="button" class="welcome-close" onclick="closeWelcomeModal()" aria-label="关闭">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <div class="welcome-hero-overlay">
+          <div class="w-badge">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            TANK ENGINE v3.5 · FULL-AUTO VIDEO FACTORY
+          </div>
+          <h2 class="w-title">TANK 跨境矩阵 · <span>全自动化批量剪辑引擎</span></h2>
+          <p class="w-sub">整目录素材自动导入 → 防同质化智能排镜 → AI 美式配音与安全区字幕 → 一键批量成片打包交付</p>
+        </div>
+      </div>
+
+      <div class="welcome-body">
+        <div class="w-grid">
+          <div class="w-feat">
+            <div class="w-ico">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
+            <div>
+              <div class="w-ft">全自动化批量出片（最高 30 条连跑）</div>
+              <div class="w-fd">选定 3/5/10/20 条后无人值守全自动渲染，自动轮换多角度合规卖点口播、美音配音、安全区字幕与广播级响度。</div>
+            </div>
+          </div>
+
+          <div class="w-feat">
+            <div class="w-ico">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M12 10v6"/><path d="m9 13 3-3 3 3"/></svg>
+            </div>
+            <div>
+              <div class="w-ft">本地文件夹一键自动导入 + 智能拆条</div>
+              <div class="w-fd">告别逐条手动上传！直接选中本地素材文件夹，自动扫描分类归档，长原片自动防虚焦拆条，素材池越跑越厚。</div>
+            </div>
+          </div>
+
+          <div class="w-feat">
+            <div class="w-ico">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <div>
+              <div class="w-ft">零重叠反查重 + 美区合规防火墙</div>
+              <div class="w-fd">同批零重复、跨天防撞镜、AI/达人黄金开头 1 对 1 独占消耗；内置 FDA / TikTok / Meta 违禁词实时拦截。</div>
+            </div>
+          </div>
+
+          <div class="w-feat">
+            <div class="w-ico">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="2" y="4" width="20" height="16" rx="2.5"/><path d="M8 20v-4"/><path d="M16 20v-4"/><path d="M2 10h20"/></svg>
+            </div>
+            <div>
+              <div class="w-ft">全品类 5 大片型 · 15~60s 全覆盖</div>
+              <div class="w-fd">输入任意产品自动识别类目，原生直出 TikTok 竖屏、Meta 信息流、YouTube 16:9 横屏、真人口播穿插 B-Roll 与剪映草稿。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="welcome-foot">
+          <label class="w-skip">
+            <input type="checkbox" id="skipWelcomeChk" /> 下次进入不再自动弹出（随时可点右上角「系统优势」查看）
+          </label>
+          <div class="w-btns">
+            <button type="button" class="w-btn-ghost" onclick="closeWelcomeModal(); pickAndImportLocalFolder('smart');">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+              导入本地素材文件夹
+            </button>
+            <button type="button" class="w-btn-cta" onclick="closeWelcomeModal()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              立即开启全自动出片
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast"></div>
@@ -1322,6 +1742,113 @@
       Object.values(map).forEach(id => document.getElementById(id).classList.remove("active"));
       if (map[asp]) document.getElementById(map[asp]).classList.add("active");
       if (triggerSync) _syncSpecPill();
+    }
+
+    function setBatchCount(n) {
+      const v = Math.max(1, Math.min(30, parseInt(n || "1", 10)));
+      document.getElementById("countNum").value = v;
+      syncBatchPills(v);
+    }
+
+    function syncBatchPills(val) {
+      const v = Math.max(1, Math.min(30, parseInt(val || "1", 10) || 1));
+      [1, 3, 5, 10, 20].forEach(c => {
+        const el = document.getElementById("cnt-" + c);
+        if (el) el.classList.toggle("active", c === v);
+      });
+      const lbl = document.getElementById("btnProduceText");
+      if (lbl) {
+        lbl.textContent = v > 1 ? `全自动批量生成 ${v} 条不重复视频` : "立即生成不重复视频";
+      }
+    }
+
+    const WELCOME_KEY = "tank_welcome_v35_hide";
+    function openWelcomeModal() {
+      const chk = document.getElementById("skipWelcomeChk");
+      if (chk) chk.checked = localStorage.getItem(WELCOME_KEY) === "1";
+      document.getElementById("welcomeModal").classList.add("open");
+    }
+    function closeWelcomeModal() {
+      const chk = document.getElementById("skipWelcomeChk");
+      if (chk && chk.checked) localStorage.setItem(WELCOME_KEY, "1");
+      else localStorage.removeItem(WELCOME_KEY);
+      document.getElementById("welcomeModal").classList.remove("open");
+    }
+
+    async function pickFolderInto(inputId) {
+      toast("请在弹出的系统窗口中选择文件夹...");
+      try {
+        const r = await fetch("/api/studio/pick-local-folder", { method: "POST" });
+        const d = await r.json();
+        if (d.picked && d.path) {
+          document.getElementById(inputId).value = d.path;
+          toast("已选中目录：" + d.path);
+        }
+      } catch (e) {
+        toast("无法唤起本地弹窗：" + e.message);
+      }
+    }
+
+    async function pickAndImportLocalFolder(importMode = "smart") {
+      if (document.getElementById("smartInput").value.trim() && !document.getElementById("recogPanel").classList.contains("show")) {
+        await recognizeNow(false);
+      }
+      const box = document.getElementById("upMsg");
+      box.className = "banner-msg info";
+      box.textContent = "请在弹出的 Windows 文件夹窗口中选择本地素材目录...";
+      try {
+        const pickRes = await fetch("/api/studio/pick-local-folder", { method: "POST" });
+        const pickData = await pickRes.json();
+        if (!pickData.picked || !pickData.path) {
+          if (pickData.message) {
+            box.textContent = pickData.message;
+          } else {
+            box.className = "banner-msg";
+          }
+          return;
+        }
+        box.textContent = `已选择目录 ${pickData.path}，正在全自动扫描入库...`;
+        const r = await fetch("/api/studio/import-local-folder", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            product: CURRENT.product_code || "krill_oil",
+            src_folder: pickData.path,
+            auto_slice_long: document.getElementById("autoSliceLong")?.checked ?? true,
+            max_slices: 24,
+            scene_tag: document.getElementById("sceneSel")?.value || "",
+            mode: importMode,
+          })
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || "导入失败");
+        pollJob(
+          d.job_id,
+          j => { box.textContent = j.message; },
+          j => {
+            box.className = "banner-msg ok";
+            box.textContent = j.message;
+            if (importMode === "talking_head") {
+              TALKING_HEAD_FILE = "";
+              document.getElementById("talkTitle").textContent = `已批量导入本地口播原片目录（${j.result?.total_added || 0} 条入库）`;
+              document.getElementById("talkSub").textContent = "已存入 01_Creator_Hook，选定批量条数后点击下方按钮即可全自动连跑口播 + B-Roll 混剪！";
+            }
+            toast("本地素材目录已自动导入");
+            if (document.getElementById("smartInput").value.trim()) recognizeNow(false);
+            loadOverview();
+          },
+          j => { box.className = "banner-msg err"; box.textContent = j.message; }
+        );
+      } catch (e) {
+        box.className = "banner-msg err";
+        box.textContent = "本地导入失败：" + e.message;
+      }
+    }
+
+    async function openOutputFolder() {
+      const r = await fetch("/api/studio/open-output-folder", { method: "POST" });
+      if (r.ok) toast("已打开本地成片文件夹");
+      else toast("仅本机运行模式支持直接打开文件夹");
     }
 
     const tp = document.getElementById("talkPanel");
@@ -1522,8 +2049,9 @@
     });
 
     async function handleUploadFiles(fileList) {
-      const files = Array.from(fileList || []);
-      if (!files.length) return;
+      const videoExts = /\.(mp4|mov|m4v|mkv|avi)$/i;
+      const files = Array.from(fileList || []).filter(f => videoExts.test(f.name));
+      if (!files.length) return toast("未检测到支持的视频文件 (.mp4/.mov/.mkv)");
       if (document.getElementById("smartInput").value.trim() && !document.getElementById("recogPanel").classList.contains("show")) {
         await recognizeNow(false);
       }
@@ -1542,8 +2070,10 @@
         if (r.ok) ok++;
       }
       box.className = "banner-msg ok";
-      box.textContent = `已将 ${ok} 段实拍视频入库到 [${CURRENT.product_code}]，可立即点击下方生成视频。`;
+      box.textContent = `已将 ${ok} 段实拍视频入库到 [${CURRENT.product_code}]，可立即点击下方批量生成视频。`;
       document.getElementById("quickFiles").value = "";
+      const qf = document.getElementById("quickFolderUpload");
+      if (qf) qf.value = "";
       if (document.getElementById("smartInput").value.trim()) recognizeNow(false);
     }
 
@@ -1566,8 +2096,11 @@
       const btn = document.getElementById("btnProduce");
       const stepper = document.getElementById("stepper");
       const msg = document.getElementById("runMsg");
+      const batchActs = document.getElementById("batchActions");
       btn.disabled = true;
       msg.className = "banner-msg";
+      batchActs.className = "batch-actions";
+      batchActs.innerHTML = "";
       stepper.classList.add("show");
       document.getElementById("st1").className = "st-chip active";
       document.getElementById("st2").className = "st-chip";
@@ -1586,7 +2119,8 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             product: CURRENT.product_code || "krill_oil",
-            count: parseInt(document.getElementById("countNum").value || "1", 10),
+            query: document.getElementById("smartInput").value.trim() || CURRENT.display_name || "",
+            count: Math.max(1, Math.min(30, parseInt(document.getElementById("countNum").value || "1", 10))),
             engine, ad_format, aspect: ASPECT, target_duration: DURATION,
             category: CURRENT.category || "general_ecom",
             channel,
@@ -1595,6 +2129,8 @@
             max_overlap: parseInt(document.getElementById("ovSel").value || "0", 10),
             keep_hook_audio: true,
             burn_subtitles: true,
+            auto_rotate_scripts: document.getElementById("autoRotateScripts")?.checked ?? true,
+            auto_rotate_voices: document.getElementById("autoRotateVoices")?.checked ?? false,
             demo_if_empty: document.getElementById("demoFallback").checked,
             talking_head_file: TALKING_HEAD_FILE,
             hook_banner: document.getElementById("hookBanner").value,
@@ -1609,7 +2145,7 @@
           d.job_id,
           j => {
             document.getElementById("stepMsg").textContent = j.message;
-            if (j.message.includes("渲染") || j.message.includes("草稿")) {
+            if (j.message.includes("渲染") || j.message.includes("混剪") || j.message.includes("草稿")) {
               document.getElementById("st1").className = "st-chip done";
               document.getElementById("st2").className = "st-chip active";
               document.getElementById("st3").className = "st-chip active";
@@ -1623,9 +2159,23 @@
             stepper.classList.remove("show");
             msg.className = "banner-msg ok";
             msg.textContent = j.message;
-            const first = (j.result?.items || [])[0];
+            const items = j.result?.items || [];
+            const first = items[0];
             if (first && first.play_url) {
               showInStage(first.play_url, first.video_id + ".mp4", first.download_url, first.clips || []);
+              const filesCsv = items.map(x => encodeURIComponent(x.video_id + ".mp4")).join(",");
+              let actHtml = "";
+              if (items.length > 1) {
+                actHtml += `<a class="btn-studio" style="padding:7px 14px; font-size:12.5px;" href="/api/studio/batch-zip?files=${filesCsv}" download>打包下载本批全部 (${items.length} 条 .zip)</a>`;
+              }
+              actHtml += `<button type="button" class="btn-outline" style="padding:7px 13px; font-size:12.5px;" onclick="openOutputFolder()">打开本地成片目录</button>`;
+              if (items.length > 1) {
+                actHtml += items.map((x, idx) =>
+                  `<button type="button" class="quick-pill" onclick="showInStage('${x.play_url}', '${x.video_id}.mp4', '${x.download_url}')">预览第 ${idx+1} 条</button>`
+                ).join("");
+              }
+              batchActs.innerHTML = actHtml;
+              batchActs.className = "batch-actions show";
             }
             loadOverview();
           },
@@ -1763,6 +2313,9 @@
 
     fillAiPrompt();
     loadOverview();
+    if (localStorage.getItem(WELCOME_KEY) !== "1") {
+      openWelcomeModal();
+    }
   </script>
 </body>
 </html>

@@ -66,6 +66,9 @@ def build_clean_zip(out_zip: Path | None = None) -> tuple[Path, int, str]:
             if parts[0] == "assets":
                 if path.name not in ALLOW_ASSETS_FILES:
                     continue
+            elif parts[:2] == ("server", "studio"):
+                # 允许打包 Studio 界面内置的静态视觉配图（如 hero_tech.jpg）
+                pass
             else:
                 if path.suffix.lower() in EXCLUDE_EXTS:
                     continue

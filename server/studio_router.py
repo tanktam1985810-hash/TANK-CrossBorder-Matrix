@@ -9,11 +9,14 @@ import csv
 import json
 import os
 import re
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import traceback
 import uuid
+import zipfile
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -138,6 +141,15 @@ def studio_home():
     if not index_file.exists():
         raise HTTPException(status_code=404, detail="Studio UI index.html not found")
     return HTMLResponse(content=index_file.read_text(encoding="utf-8"))
+
+
+@router.get("/studio-assets/{filename}")
+def serve_studio_asset(filename: str):
+    safe = Path(filename).name
+    target = STUDIO_DIR / safe
+    if not target.exists() or not target.is_file():
+        raise HTTPException(status_code=404, detail="Studio 资源不存在")
+    return FileResponse(str(target))
 
 
 @router.get("/media/rendered/{filename}")
@@ -491,11 +503,15 @@ def studio_compliance_check(req: StudioComplianceReq):
     }
 
 
-# -------------------- 2. 一键出片（TikTok 15s / Meta 30-60s / 剪映草稿） --------------------
+# -------------------- 2. 一键批量全自动出片（TikTok / Meta / YouTube 16:9 / 口播剪辑 / 剪映草稿） --------------------
+
+VOICE_ROTATION = ["female_energetic", "female_warm", "male_punchy", "male_calm"]
+
 
 class StudioProduceReq(BaseModel):
     product: str = Field(..., min_length=1)
-    count: int = Field(default=1, ge=1, le=15)
+    query: str = Field(default="")
+    count: int = Field(default=1, ge=1, le=30)
     engine: str = Field(default="ffmpeg")  # ffmpeg / jianying / plan
     ad_format: str = Field(default="tiktok_15s")  # tiktok_15s / meta_long / youtube_16_9 / talking_head
     aspect: str = Field(default="9:16")  # 9:16 / 4:5 / 1:1 / 16:9
@@ -507,6 +523,8 @@ class StudioProduceReq(BaseModel):
     hook_banner: str = Field(default="")
     vo_script: str = Field(default="")
     tts_voice: str = Field(default="female_energetic")
+    auto_rotate_scripts: bool = Field(default=True)
+    auto_rotate_voices: bool = Field(default=False)
     burn_subtitles: bool = Field(default=True)
     category: str = Field(default="")
     channel: str = Field(default="")
@@ -552,54 +570,60 @@ def studio_produce(req: StudioProduceReq):
 
     def _worker():
         try:
-            # 专属通道：口播剪辑模式（保留真人口播原声 + 自动穿插产品实拍 B-Roll）
+            # 专属通道：口播剪辑模式（支持单条与批量！自动轮换多条口播原片或生成多组不同产品 B-Roll 穿插变体）
             if req.ad_format == "talking_head":
-                _update_job(job_id, message="正在定位口播原片并规划 B-Roll 穿插切镜节奏...")
-                a_roll: Path | None = None
+                _update_job(job_id, message=f"正在定位口播原片并规划 {req.count} 条 B-Roll 穿插切镜节奏...")
+                a_rolls: list[Path] = []
                 if req.talking_head_file.strip():
                     cand = ROOT_DIR / "output" / "_studio_uploads" / Path(req.talking_head_file).name
                     if cand.exists():
-                        a_roll = cand
-                if a_roll is None:
+                        a_rolls.append(cand)
+                if not a_rolls:
                     pdir = ROOT_DIR / "assets" / req.product
                     for sub in ("01_Creator_Hook", "01_AI_Hook", "01_Hook"):
                         media = batch_mix.list_media(pdir / sub, batch_mix.VIDEO_EXTS)
                         if media:
-                            a_roll = media[-1]
+                            a_rolls.extend(reversed(media))
                             break
-                if a_roll is None:
-                    raise FileNotFoundError("未找到口播原片！请在左侧拖入一段真人口播视频（.mp4/.mov），或先在 01_Creator_Hook / 01_AI_Hook 放入视频。")
+                if not a_rolls:
+                    raise FileNotFoundError("未找到口播原片！请点击「从本地文件夹导入口播原片」或拖入一段真人口播视频（.mp4/.mov）。")
 
-                _update_job(job_id, message=f"正在保留口播原声并自动穿插产品实拍 B-Roll（{req.aspect}）...")
-                res_talk = batch_mix.export_talking_head_edit(
-                    a_roll_path=a_roll,
-                    product=req.product,
-                    aspect=req.aspect,
-                    target_duration=req.target_duration,
-                    hook_banner=req.hook_banner,
-                    subtitle_script=req.vo_script,
-                    burn_subtitles=req.burn_subtitles,
-                    scene_tag=req.scene_tag,
-                    demo_if_empty=req.demo_if_empty,
-                )
-                mp4_name = f"{res_talk['video_id']}.mp4"
+                talk_items = []
+                for idx in range(1, req.count + 1):
+                    cur_a = a_rolls[(idx - 1) % len(a_rolls)]
+                    _update_job(
+                        job_id,
+                        message=f"口播全自动混剪中 ({idx}/{req.count})：保留原声并穿插产品 B-Roll（{req.aspect}）...",
+                    )
+                    res_talk = batch_mix.export_talking_head_edit(
+                        a_roll_path=cur_a,
+                        product=req.product,
+                        aspect=req.aspect,
+                        target_duration=req.target_duration,
+                        hook_banner=req.hook_banner,
+                        subtitle_script=req.vo_script,
+                        burn_subtitles=req.burn_subtitles,
+                        scene_tag=req.scene_tag,
+                        demo_if_empty=req.demo_if_empty,
+                        variation_idx=idx,
+                    )
+                    mp4_name = f"{res_talk['video_id']}.mp4"
+                    talk_items.append({
+                        "video_id": res_talk["video_id"],
+                        "hook_origin": "talking_head",
+                        "clips": res_talk["clips"],
+                        "play_url": f"/media/rendered/{mp4_name}",
+                        "download_url": f"/media/rendered/{mp4_name}?download=1",
+                    })
                 _update_job(
                     job_id,
                     status="done",
-                    message=f"口播混剪完成（{res_talk['duration']}s · {req.aspect} · 穿插 {len(res_talk['clips'])} 段）！",
-                    result={
-                        "items": [{
-                            "video_id": res_talk["video_id"],
-                            "hook_origin": "talking_head",
-                            "clips": res_talk["clips"],
-                            "play_url": f"/media/rendered/{mp4_name}",
-                            "download_url": f"/media/rendered/{mp4_name}?download=1",
-                        }]
-                    },
+                    message=f"口播批量混剪完成：共输出 {len(talk_items)} 条（{req.aspect} · 自动穿插产品 B-Roll）！",
+                    result={"items": talk_items},
                 )
                 return
 
-            _update_job(job_id, message="正在执行防同质化与场景匹配选片...")
+            _update_job(job_id, message=f"正在为 {req.count} 条视频执行防同质化与场景匹配选片...")
             effective_format = "meta_long" if (req.ad_format in ("meta_long", "youtube_16_9") or req.target_duration >= 30) else "tiktok_15s"
             combos = batch_mix.build_unique_combos(
                 product=req.product,
@@ -618,22 +642,51 @@ def studio_produce(req: StudioProduceReq):
                 draft_dir = req.draft_dir.strip() or os.getenv("JIANYING_DRAFT_DIR", "").strip() or (
                     str(Path(os.environ.get("LOCALAPPDATA", "")) / "JianyingPro" / "User Data" / "Projects" / "com.lveditor.draft")
                 )
-                _update_job(job_id, message=f"正在写入剪映草稿目录（{req.aspect}）：{draft_dir} ...")
+                _update_job(job_id, message=f"正在批量写入 {len(combos)} 份剪映草稿（{req.aspect}）：{draft_dir} ...")
                 batch_mix.export_jianying_or_capcut(combos, "jianying", draft_dir, aspect=req.aspect)
             elif req.engine == "ffmpeg":
-                _update_job(job_id, message=f"正在渲染 {len(combos)} 条 {req.aspect} ({req.target_duration}s) 成片...")
-                batch_mix.export_ffmpeg(
-                    combos,
-                    vo_script=req.vo_script,
-                    tts_voice=req.tts_voice,
-                    burn_subtitles=req.burn_subtitles,
-                    keep_hook_audio=req.keep_hook_audio,
-                    hook_banner_override=req.hook_banner,
-                    aspect=req.aspect,
-                    category=eff_category,
-                    channel=compliance_channel,
-                    target_duration=req.target_duration,
-                )
+                total_n = len(combos)
+                rot_query = (req.query or meta.get("name") or req.product).strip()
+                base_voice_idx = VOICE_ROTATION.index(req.tts_voice) if req.tts_voice in VOICE_ROTATION else 0
+
+                for idx, item in enumerate(combos, 1):
+                    cur_vo = req.vo_script
+                    cur_banner = req.hook_banner
+                    cur_voice = req.tts_voice
+
+                    # 批量自动化模式：第 2 条起自动轮换多角度合规卖点脚本 + 可选轮换配音音色，避免全批同词撞车！
+                    if total_n > 1 and idx >= 2 and req.auto_rotate_scripts:
+                        try:
+                            alt = _auto_recognize_product(
+                                rot_query,
+                                channel=raw_channel,
+                                variant=(idx - 1) % 3,
+                                target_duration=req.target_duration,
+                            )
+                            if alt.get("compliance_passed") and alt.get("suggested_vo"):
+                                cur_vo = alt["suggested_vo"]
+                                cur_banner = alt.get("suggested_banner") or cur_banner
+                        except Exception:
+                            pass
+                    if total_n > 1 and req.auto_rotate_voices:
+                        cur_voice = VOICE_ROTATION[(base_voice_idx + idx - 1) % len(VOICE_ROTATION)]
+
+                    _update_job(
+                        job_id,
+                        message=f"批量全自动渲染中 ({idx}/{total_n})：{item['video_id']}（{req.aspect} · {req.target_duration}s）...",
+                    )
+                    batch_mix.export_ffmpeg(
+                        [item],
+                        vo_script=cur_vo,
+                        tts_voice=cur_voice,
+                        burn_subtitles=req.burn_subtitles,
+                        keep_hook_audio=req.keep_hook_audio,
+                        hook_banner_override=cur_banner,
+                        aspect=req.aspect,
+                        category=eff_category,
+                        channel=compliance_channel,
+                        target_duration=req.target_duration,
+                    )
 
             now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             records = []
@@ -675,6 +728,7 @@ def studio_produce(req: StudioProduceReq):
 
     threading.Thread(target=_worker, daemon=True).start()
     return {"job_id": job_id, "status": "running"}
+
 
 
 # -------------------- 3. Kie.ai AI 开头钩子工坊 --------------------
@@ -741,6 +795,7 @@ async def studio_generate_ai_hook(
     return {"job_id": job_id, "status": "running"}
 
 
+
 # -------------------- 4. 网页拖拽上传素材 & 原片自动拆条 --------------------
 
 @router.post("/api/studio/upload-clip")
@@ -799,6 +854,213 @@ def studio_slice_folder(req: StudioSliceReq):
 
     threading.Thread(target=_worker, daemon=True).start()
     return {"job_id": job_id, "status": "running"}
+
+
+# -------------------- 4.5 一键选择与自动导入本地素材文件夹 + 批量成片打包 --------------------
+
+STAGE_NAMES = ("01_Creator_Hook", "01_AI_Hook", "01_Hook", "02_Pain", "03_Product", "04_CTA", "05_Proof", "06_Offer")
+BALANCED_STAGES = ("01_Hook", "02_Pain", "03_Product", "04_CTA")
+
+
+def _infer_clip_stage(video_path: Path, rr_index: int, import_mode: str = "smart") -> str:
+    if import_mode == "talking_head":
+        return "01_Creator_Hook"
+    parent_name = video_path.parent.name
+    if parent_name in STAGE_NAMES:
+        return parent_name
+    low = video_path.stem.lower()
+    if any(k in low for k in ("creator", "talking", "talk", "口播", "达人", "真人")):
+        return "01_Creator_Hook"
+    if any(k in low for k in ("aihook", "ai_hook", "seedance", "magi", "kling")):
+        return "01_AI_Hook"
+    if any(k in low for k in ("hook", "开头", "引子", "开箱")):
+        return "01_Hook"
+    if any(k in low for k in ("pain", "痛点", "对比", "困扰", "吐槽")):
+        return "02_Pain"
+    if any(k in low for k in ("proof", "实测", "反馈", "好评", "对比测试")):
+        return "05_Proof"
+    if any(k in low for k in ("offer", "礼盒", "优惠", "促销", "套装")):
+        return "06_Offer"
+    if any(k in low for k in ("cta", "下单", "结尾", "小黄车", "行动")):
+        return "04_CTA"
+    if any(k in low for k in ("product", "产品", "特写", "细节", "展示", "demo")):
+        return "03_Product"
+    return BALANCED_STAGES[rr_index % len(BALANCED_STAGES)]
+
+
+@router.post("/api/studio/pick-local-folder")
+def studio_pick_local_folder(title: str = "选择本地素材文件夹（自动递归扫描视频）"):
+    """调用 Windows 原生置顶文件夹选择弹窗，让用户直接点选本地素材目录"""
+    if os.name != "nt":
+        return {"picked": False, "path": "", "message": "当前运行在非 Windows 服务端环境，请手动输入路径或使用浏览器拖拽上传。"}
+    safe_title = title.replace("'", "").replace('"', "").replace("\n", " ")[:60]
+    ps_code = (
+        "Add-Type -AssemblyName System.Windows.Forms; "
+        "$owner = New-Object System.Windows.Forms.Form; "
+        "$owner.TopMost = $true; $owner.StartPosition = 'CenterScreen'; "
+        "$dlg = New-Object System.Windows.Forms.FolderBrowserDialog; "
+        f"$dlg.Description = '{safe_title}'; "
+        "$dlg.ShowNewFolderButton = $false; "
+        "$res = $dlg.ShowDialog($owner); "
+        "$owner.Dispose(); "
+        "if ($res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }"
+    )
+    try:
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-Command", ps_code],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        chosen = (proc.stdout or "").strip()
+        return {"picked": bool(chosen), "path": chosen}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"打开本地文件夹弹窗失败：{exc}")
+
+
+class StudioImportFolderReq(BaseModel):
+    product: str = Field(..., min_length=1)
+    src_folder: str = Field(..., min_length=2)
+    auto_slice_long: bool = Field(default=True)
+    max_slices: int = Field(default=24, ge=4, le=80)
+    scene_tag: str = Field(default="")
+    mode: str = Field(default="smart")  # smart / talking_head
+
+
+@router.post("/api/studio/import-local-folder")
+def studio_import_local_folder(req: StudioImportFolderReq):
+    """一键扫描本地文件夹，智能归类短视频并自动防虚焦拆条长原片"""
+    src = Path(req.src_folder.strip().strip('"').strip("'"))
+    if not src.exists() or not src.is_dir():
+        raise HTTPException(status_code=400, detail=f"找不到该本地文件夹：{src}")
+
+    safe_prod = _safe_slug(req.product)
+    batch_mix.init_workspace([safe_prod])
+    job_id = _create_job("import_folder", f"本地目录自动导入：{src.name} -> {safe_prod}")
+
+    def _worker():
+        try:
+            videos = sorted(
+                [p for p in src.rglob("*") if p.is_file() and p.suffix.lower() in batch_mix.VIDEO_EXTS],
+                key=lambda p: p.name.lower(),
+            )
+            if not videos:
+                raise FileNotFoundError(f"文件夹 {src} 内未找到任何视频文件（支持 .mp4/.mov/.mkv/.m4v/.avi）")
+
+            _update_job(job_id, message=f"已扫描到 {len(videos)} 个本地视频，正在智能分析时长与自动分类入库...")
+            prod_dir = ROOT_DIR / "assets" / safe_prod
+            imported_direct = 0
+            skipped_dup = 0
+            long_files: list[Path] = []
+            stage_summary: dict[str, int] = {}
+            prefix = f"{req.scene_tag.strip()}_" if req.scene_tag.strip() else ""
+
+            for i, vid in enumerate(videos):
+                dur, _ = batch_mix._probe_video_meta(vid)
+                # 智能模式且开启长片拆条：超过 14 秒的实拍原片交给防虚焦拆条器
+                if req.mode == "smart" and req.auto_slice_long and dur > 14.0 and vid.parent.name not in ("01_Creator_Hook", "01_AI_Hook"):
+                    long_files.append(vid)
+                    continue
+
+                stage = _infer_clip_stage(vid, rr_index=i, import_mode=req.mode)
+                dest_dir = prod_dir / stage
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                clean_name = SAFE_NAME_RE.sub("_", vid.name)
+                if prefix and not clean_name.lower().startswith(prefix.lower()):
+                    clean_name = f"{prefix}{clean_name}"
+                dest_file = dest_dir / clean_name
+
+                if dest_file.exists():
+                    skipped_dup += 1
+                    continue
+                shutil.copy2(vid, dest_file)
+                imported_direct += 1
+                stage_summary[stage] = stage_summary.get(stage, 0) + 1
+                if imported_direct % 4 == 0:
+                    _update_job(job_id, message=f"正在自动导入本地素材 ({imported_direct}/{len(videos)})...")
+
+            sliced_cnt = 0
+            if long_files:
+                _update_job(
+                    job_id,
+                    message=f"已直接入库 {imported_direct} 段短视频；正在对 {len(long_files)} 条长原片执行防虚焦自动拆条...",
+                )
+                tmp_stage = ROOT_DIR / "output" / "_studio_uploads" / f"slice_src_{job_id}"
+                tmp_stage.mkdir(parents=True, exist_ok=True)
+                try:
+                    for lf in long_files:
+                        shutil.copy2(lf, tmp_stage / lf.name)
+                    sliced_cnt = auto_slice_pool.slice_pool(
+                        src_dir=tmp_stage,
+                        product=safe_prod,
+                        max_slices=req.max_slices,
+                        clip_dur=4.2,
+                        min_sharpness=55.0,
+                    )
+                finally:
+                    shutil.rmtree(tmp_stage, ignore_errors=True)
+
+            total_added = imported_direct + sliced_cnt
+            detail_parts = [f"直接入库 {imported_direct} 段"]
+            if sliced_cnt:
+                detail_parts.append(f"长视频防虚焦拆条新增 {sliced_cnt} 段")
+            if skipped_dup:
+                detail_parts.append(f"跳过已存在 {skipped_dup} 段")
+
+            _update_job(
+                job_id,
+                status="done",
+                message=f"本地素材目录导入完成：共新增 {total_added} 段到 [{safe_prod}]（{'，'.join(detail_parts)}）！",
+                result={
+                    "product": safe_prod,
+                    "scanned": len(videos),
+                    "imported_direct": imported_direct,
+                    "sliced": sliced_cnt,
+                    "skipped_dup": skipped_dup,
+                    "total_added": total_added,
+                    "stage_summary": stage_summary,
+                },
+            )
+        except Exception as exc:
+            _update_job(job_id, status="error", message=str(exc), error=traceback.format_exc()[-600:])
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return {"job_id": job_id, "status": "running"}
+
+
+@router.post("/api/studio/open-output-folder")
+def studio_open_output_folder():
+    """在本地 Windows 资源管理器中一键打开成片目录"""
+    out_dir = ROOT_DIR / "output" / "rendered_mp4"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        try:
+            os.startfile(str(out_dir))
+            return {"opened": True, "path": str(out_dir)}
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"无法打开文件夹：{exc}")
+    return {"opened": False, "path": str(out_dir)}
+
+
+@router.get("/api/studio/batch-zip")
+def studio_batch_zip(files: str = ""):
+    """将本批生成的多条成片一键打包成单个 ZIP 供批量下载"""
+    names = [Path(x.strip()).name for x in files.split(",") if x.strip()]
+    if not names:
+        raise HTTPException(status_code=400, detail="未指定要打包的视频文件")
+    out_dir = ROOT_DIR / "output" / "rendered_mp4"
+    valid_paths = [out_dir / n for n in names if (out_dir / n).exists() and (out_dir / n).is_file()]
+    if not valid_paths:
+        raise HTTPException(status_code=404, detail="指定的成片文件均不存在")
+
+    zip_dir = ROOT_DIR / "output" / "_releases"
+    zip_dir.mkdir(parents=True, exist_ok=True)
+    zip_name = f"TANK_Batch_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{len(valid_paths)}pcs.zip"
+    zip_path = zip_dir / zip_name
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as zf:
+        for vp in valid_paths:
+            zf.write(vp, vp.name)
+    return FileResponse(str(zip_path), media_type="application/zip", filename=zip_name)
 
 
 # -------------------- 5. 动态新增多品类 SKU --------------------

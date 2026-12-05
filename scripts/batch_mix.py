@@ -716,6 +716,7 @@ def export_talking_head_edit(
     burn_subtitles: bool = True,
     scene_tag: str = "",
     demo_if_empty: bool = False,
+    variation_idx: int = 1,
 ) -> dict:
     """
     口播剪辑引擎（Talking-Head A-Roll + 自动穿插产品 B-Roll 切镜）：
@@ -777,7 +778,7 @@ def export_talking_head_edit(
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    video_id = f"TANK_talk_{product}_{ts}"
+    video_id = f"TANK_talk_{product}_{ts}_{variation_idx:02d}"
     out_path = out_dir / f"{video_id}.mp4"
 
     # 可选字幕（若提供了口播文案或大字报标题，自动按总时长均匀分布字幕并烧录）
@@ -794,7 +795,7 @@ def export_talking_head_edit(
             hook_text=hook_banner.strip(),
             subtitle_cues=cues,
             hook_duration=min(3.5, total_sec),
-            theme_idx=0,
+            theme_idx=(variation_idx - 1) % 3,
             play_res_x=out_w,
             play_res_y=out_h,
         )
