@@ -35,15 +35,30 @@ def _lan_ip() -> str:
     return candidates[0] if candidates else "127.0.0.1"
 
 
+def _is_port_open(port: int) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.6):
+            return True
+    except OSError:
+        return False
+
+
 def main():
     import uvicorn
 
     port = int(os.getenv("SERVER_PORT", "8000"))
-    local_url = f"http://127.0.0.1:{port}/studio"
-    lan_url = f"http://{_lan_ip()}:{port}/studio"
+    easy_mode = "--easy" in sys.argv
+    route = "/easy" if easy_mode else "/studio"
+    local_url = f"http://127.0.0.1:{port}{route}"
+    lan_url = f"http://{_lan_ip()}:{port}{route}"
+
+    if _is_port_open(port):
+        print(f"✅ 检测到本地 TANK 工作台已在运行，正在直接为你打开：{local_url}")
+        webbrowser.open(local_url)
+        return
 
     print("=" * 64)
-    print("   🚀 TANK跨境矩阵 · Web Studio 可视化工作台启动中...")
+    print(f"   🚀 TANK跨境矩阵 · {'极简版 AI+混剪测试台' if easy_mode else 'Web Studio 专业工作台'}启动中...")
     print(f"   💻 本机访问地址：{local_url}")
     print(f"   🌐 同事局域网免安装直连：{lan_url}")
     print("   （使用期间请保持本窗口开启；关闭窗口即停止工作台）")

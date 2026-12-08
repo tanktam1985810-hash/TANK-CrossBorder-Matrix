@@ -145,6 +145,14 @@ def studio_home():
     return HTMLResponse(content=index_file.read_text(encoding="utf-8"))
 
 
+@router.get("/easy", response_class=HTMLResponse)
+def studio_easy_home():
+    easy_file = STUDIO_DIR / "easy.html"
+    if not easy_file.exists():
+        raise HTTPException(status_code=404, detail="Easy Studio UI easy.html not found")
+    return HTMLResponse(content=easy_file.read_text(encoding="utf-8"))
+
+
 @router.get("/studio-assets/{filename}")
 def serve_studio_asset(filename: str):
     safe = Path(filename).name
@@ -992,14 +1000,32 @@ async def studio_generate_ai_hook(
                     channel=cc_channel,
                     target_duration=target_duration,
                 )
+                now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                records = []
                 for item in combos:
                     mp4_name = f"{item['video_id']}.mp4"
+                    records.append({
+                        "created_at": now_str,
+                        "video_id": item["video_id"],
+                        "product": item["product"],
+                        "signature": item["signature"],
+                        "hook_clip": item["clips"][0].name,
+                        "pain_clip": item["clips"][1].name,
+                        "product_clip": item["clips"][2].name,
+                        "cta_clip": item["clips"][-1].name,
+                        "vo_clip": item["vo"].name if item["vo"] else "",
+                        "bgm_clip": item["bgm"].name if item["bgm"] else "",
+                        "hook_text": hook_banner.strip() or item["hook_text"],
+                        "speed": item["speed"],
+                        "engine": f"ffmpeg:ai_mix:{aspect_ratio}",
+                    })
                     mixed_items.append({
                         "video_id": item["video_id"],
                         "play_url": f"/media/rendered/{mp4_name}",
                         "download_url": f"/media/rendered/{mp4_name}?download=1",
                         "clips": [c.name for c in item["clips"]],
                     })
+                batch_mix.append_used_log(ROOT_DIR / "logs" / "used_combos.csv", records)
 
             first_show = mixed_items[0] if mixed_items else generated_hooks[0]
             msg = (
@@ -1018,6 +1044,7 @@ async def studio_generate_ai_hook(
                     "download_url": first_show["download_url"],
                     "hooks": generated_hooks,
                     "mixed_items": mixed_items,
+                    "items": mixed_items,
                 },
             )
         except Exception as exc:

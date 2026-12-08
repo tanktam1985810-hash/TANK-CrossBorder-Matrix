@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TANK 极简版 · AI + 混剪 3 步出片</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --subtle: #f8fafd;
+      --border: rgba(15, 23, 42, 0.09);
+      --border-strong: rgba(15, 23, 42, 0.16);
+      --ink: #0f172a;
+      --ink-2: #334155;
+      --muted: #64748b;
+      --brand: #4f46e5;
+      --brand-soft: #eef2ff;
+      --ok: #059669;
+      --ok-soft: #ecfdf5;
+      --err: #dc2626;
+      --err-soft: #fef2f2;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 14px 36px -10px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+      background-image:
+        radial-gradient(circle at 10% 0%, rgba(79, 70, 229, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 90% 5%, rgba(14, 165, 233, 0.07) 0%, transparent 38%);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: 62px;
+      padding: 0 32px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-ico {
+      width: 32px; height: 32px; border-radius: 10px;
+      background: linear-gradient(135deg, #111827, #4f46e5);
+      color: #fff; display: grid; place-items: center;
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.28);
+    }
+    .brand-title { font-size: 16px; font-weight: 800; letter-spacing: -0.3px; }
+    .badge {
+      font-size: 11px; font-weight: 700; color: var(--brand);
+      background: var(--brand-soft); border: 1px solid #c7d2fe;
+      padding: 2px 9px; border-radius: 999px;
+    }
+    .hdr-right { display: flex; align-items: center; gap: 9px; }
+    .pill-stat {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 12px; font-weight: 600; color: var(--ink-2);
+      background: #fff; border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 999px;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #94a3b8; }
+    .dot.live { background: var(--ok); box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.18); }
+
+    .btn-ghost {
+      border: 1px solid var(--border-strong); background: #fff; color: var(--ink);
+      font-size: 12.5px; font-weight: 600; padding: 7px 13px; border-radius: 10px;
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.15s;
+    }
+    .btn-ghost:hover { background: var(--subtle); border-color: rgba(15, 23, 42, 0.28); }
+    .btn-dark {
+      border: none; background: linear-gradient(180deg, #1e293b, #0f172a); color: #fff;
+      font-size: 13px; font-weight: 600; padding: 9px 16px; border-radius: 10px;
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      transition: all 0.15s; white-space: nowrap;
+    }
+    .btn-dark:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    .btn-dark:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    .wrap {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 26px 28px 64px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.28fr) minmax(340px, 0.72fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    .step-stack { display: flex; flex-direction: column; gap: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px 24px;
+      box-shadow: var(--shadow);
+    }
+    .step-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 14px; gap: 10px;
+    }
+    .step-title {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 16px; font-weight: 800; letter-spacing: -0.2px;
+    }
+    .step-num {
+      width: 26px; height: 26px; border-radius: 9px;
+      background: linear-gradient(135deg, #111827, #4f46e5);
+      color: #fff; font-size: 13px; font-weight: 800;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .step-hint { font-size: 12px; color: var(--muted); }
+
+    .search-bar {
+      display: flex; align-items: center; gap: 8px;
+      border: 1.5px solid var(--border-strong); border-radius: 13px;
+      padding: 6px 7px 6px 14px; background: #fff;
+      transition: all 0.18s;
+    }
+    .search-bar:focus-within { border-color: var(--brand); box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.1); }
+    .search-bar input {
+      flex: 1; border: none; outline: none; font-size: 15px; font-weight: 500;
+      color: var(--ink); padding: 6px 0; background: transparent;
+    }
+    .pills-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 10px; }
+    .q-pill {
+      border: 1px solid var(--border); background: var(--subtle); color: var(--ink-2);
+      font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 999px;
+      cursor: pointer; transition: all 0.14s;
+    }
+    .q-pill:hover { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }
+
+    .ready-bar {
+      margin-top: 12px; padding: 10px 14px; border-radius: 12px;
+      background: var(--ok-soft); border: 1px solid #a7f3d0;
+      display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      font-size: 12.5px; color: #065f46; font-weight: 600;
+    }
+    .ready-bar.show { display: flex; }
+
+    .ipt {
+      width: 100%; border: 1.5px solid var(--border-strong); border-radius: 11px;
+      padding: 9px 12px; font-size: 13px; color: var(--ink); background: #fff; outline: none;
+      font-family: inherit;
+    }
+    .ipt:focus { border-color: var(--brand); }
+    textarea.ipt { min-height: 76px; resize: vertical; line-height: 1.55; }
+
+    /* 步骤 2：文件夹 + AI 开头开关 */
+    .folder-box {
+      border: 1.5px dashed rgba(79, 70, 229, 0.34);
+      background: linear-gradient(135deg, rgba(79, 70, 229, 0.04), rgba(14, 165, 233, 0.04));
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .folder-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+    .ai-switch-card {
+      margin-top: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--subtle);
+      border-radius: 14px;
+      padding: 14px 16px;
+      transition: all 0.18s;
+    }
+    .ai-switch-card.on {
+      border-color: rgba(79, 70, 229, 0.4);
+      background: linear-gradient(135deg, rgba(79, 70, 229, 0.07), rgba(14, 165, 233, 0.05));
+    }
+    .switch-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer;
+    }
+    .switch-toggle {
+      width: 44px; height: 24px; border-radius: 999px; background: #cbd5e1;
+      position: relative; transition: background 0.18s; flex-shrink: 0;
+    }
+    .switch-toggle::after {
+      content: ""; position: absolute; top: 3px; left: 3px;
+      width: 18px; height: 18px; border-radius: 50%; background: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2); transition: transform 0.18s;
+    }
+    .ai-switch-card.on .switch-toggle { background: var(--brand); }
+    .ai-switch-card.on .switch-toggle::after { transform: translateX(20px); }
+    .ai-sub { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(79, 70, 229, 0.15); }
+    .ai-switch-card.on .ai-sub { display: block; }
+
+    /* 步骤 3：片型与条数 */
+    .choice-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-bottom: 14px; }
+    .c-btn {
+      border: 1.5px solid var(--border); background: #fff; border-radius: 13px;
+      padding: 12px 10px; cursor: pointer; text-align: center; transition: all 0.16s;
+    }
+    .c-btn:hover { border-color: rgba(79, 70, 229, 0.35); background: #fafbff; }
+    .c-btn.active {
+      border-color: var(--brand); background: var(--brand-soft);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+    .c-btn .ct { font-size: 13.5px; font-weight: 800; color: var(--ink); }
+    .c-btn .cs { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .c-btn.active .ct { color: #312e81; }
+
+    .cnt-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+    .seg { display: inline-flex; background: rgba(15, 23, 42, 0.05); padding: 4px; border-radius: 11px; gap: 4px; }
+    .seg button {
+      border: none; background: transparent; color: var(--muted);
+      font-size: 13px; font-weight: 700; padding: 7px 16px; border-radius: 8px; cursor: pointer;
+    }
+    .seg button.active { background: #fff; color: var(--ink); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1); }
+
+    .btn-go {
+      width: 100%; border: none; border-radius: 14px; padding: 15px 22px;
+      background: linear-gradient(135deg, #0f172a 0%, #312e81 55%, #4f46e5 100%);
+      color: #fff; font-size: 16px; font-weight: 800; letter-spacing: 0.2px;
+      cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 9px;
+      box-shadow: 0 12px 26px -6px rgba(79, 70, 229, 0.48);
+      transition: all 0.18s;
+    }
+    .btn-go:hover { transform: translateY(-1.5px); filter: brightness(1.06); }
+    .btn-go:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .msg {
+      display: none; margin-top: 12px; padding: 10px 13px; border-radius: 11px;
+      font-size: 12.5px; line-height: 1.55; font-weight: 500;
+    }
+    .msg.info { display: block; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; }
+    .msg.ok { display: block; background: var(--ok-soft); border: 1px solid #a7f3d0; color: #065f46; }
+    .msg.err { display: block; background: var(--err-soft); border: 1px solid #fecaca; color: #b91c1c; }
+
+    /* 右侧极简预览台 */
+    .preview-card {
+      position: sticky; top: 82px;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 22px; padding: 20px; box-shadow: var(--shadow);
+    }
+    .stage {
+      width: 100%; aspect-ratio: 9 / 15.5;
+      border-radius: 16px; background: #0a0f1c;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: #94a3b8; overflow: hidden; text-align: center; padding: 16px;
+      transition: aspect-ratio 0.25s ease;
+    }
+    .stage.wide { aspect-ratio: 16 / 9; }
+    .stage video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+
+    .acts-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .recent-list { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+    .r-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 7px 10px; border-radius: 9px; background: var(--subtle); cursor: pointer;
+      font-size: 12px; border: 1px solid transparent;
+    }
+    .r-row:hover { border-color: var(--border-strong); background: #fff; }
+    .r-row.active { background: var(--brand-soft); border-color: #c7d2fe; }
+
+    /* 极简 AI Key 弹窗 */
+    .mask {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(15, 23, 42, 0.52); backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .mask.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 440px; background: #fff; border-radius: 20px;
+      padding: 24px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.24);
+    }
+
+    .toast {
+      position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+      background: #0f172a; color: #fff; padding: 9px 18px; border-radius: 999px;
+      font-size: 13px; font-weight: 600; display: none; z-index: 120;
+    }
+
+    @media (max-width: 960px) {
+      .wrap { grid-template-columns: 1fr; padding: 18px 16px; }
+      .choice-grid { grid-template-columns: 1fr 1fr; }
+      .preview-card { position: static; }
+      header { padding: 0 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-ico">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      </div>
+      <span class="brand-title">TANK 极简版</span>
+      <span class="badge">AI + 混剪 · 3步出片</span>
+    </div>
+    <div class="hdr-right">
+      <div class="pill-stat">
+        <span id="aiDot" class="dot"></span>
+        <span id="aiStat">本地混剪就绪</span>
+      </div>
+      <button type="button" class="btn-ghost" onclick="openKeyModal()">填入 AI 密钥</button>
+      <a class="btn-ghost" href="/studio">切换专业版 →</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- 左侧：超简单 3 步出片 -->
+    <div class="step-stack">
+      <!-- 第 1 步 -->
+      <section class="card">
+        <div class="step-head">
+          <div class="step-title"><span class="step-num">1</span> 你要做什么产品的视频？</div>
+          <span class="step-hint">输入产品名，英文口播和字幕全自动写好</span>
+        </div>
+        <div class="search-bar">
+          <input id="prodInput" type="text" value="南极磷虾油" placeholder="输入产品名，例如：南极磷虾油 / 智能戒指 / 磁吸快充..." onkeydown="if(event.key==='Enter') recognizeProd()" />
+          <button type="button" class="btn-dark" onclick="recognizeProd()">确定产品</button>
+        </div>
+        <div class="pills-row">
+          <span style="font-size:12px; color:var(--muted);">快捷选择：</span>
+          <button type="button" class="q-pill" onclick="pickQuick('南极磷虾油')">南极磷虾油</button>
+          <button type="button" class="q-pill" onclick="pickQuick('智能健康监测戒指')">智能健康戒指</button>
+          <button type="button" class="q-pill" onclick="pickQuick('磁吸三合一折叠快充')">磁吸快充</button>
+          <button type="button" class="q-pill" onclick="pickQuick('Focus Pouch 专注小袋')">Focus Pouch</button>
+        </div>
+        <div id="readyBar" class="ready-bar">
+          <span id="readyText">已就绪</span>
+          <button type="button" class="btn-ghost" style="padding:4px 10px; font-size:11.5px;" onclick="toggleScriptBox()">查看/改英文文案</button>
+        </div>
+        <div id="scriptWrap" style="display:none; margin-top:12px;">
+          <input id="hookBanner" class="ipt" type="text" placeholder="顶部大字标题" style="margin-bottom:8px;" />
+          <textarea id="voScript" class="ipt" placeholder="英文口播稿（自动美音配音 + 字幕）"></textarea>
+        </div>
+      </section>
+
+      <!-- 第 2 步 -->
+      <section class="card">
+        <div class="step-head">
+          <div class="step-title"><span class="step-num">2</span> 素材准备（本地实拍 + 可选 AI 开头）</div>
+          <span class="step-hint" id="clipHint">已有素材可直接跳过</span>
+        </div>
+
+        <div class="folder-box">
+          <div class="folder-top">
+            <div>
+              <div style="font-size:14px; font-weight:700;">一键导入本地素材文件夹</div>
+              <div style="font-size:12px; color:var(--muted); margin-top:2px;">选中装有实拍视频的文件夹，系统自动分类并把长视频拆成短镜头</div>
+            </div>
+            <button type="button" class="btn-dark" onclick="openFolderPicker()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+              选择本地文件夹
+            </button>
+          </div>
+          <div id="quickFolders" class="pills-row" style="margin-top:0;"></div>
+          <input id="folderInput" type="file" webkitdirectory directory multiple style="display:none;" onchange="importFolderFiles(this.files)" />
+        </div>
+        <div id="upMsg" class="msg"></div>
+
+        <!-- 核心开关：AI 开头 + 自动混剪 -->
+        <div id="aiCard" class="ai-switch-card">
+          <div class="switch-row" onclick="toggleAiMode()">
+            <div>
+              <div style="font-size:14px; font-weight:800; color:var(--ink);">AI 生成前 4 秒真人开头 + 自动混剪</div>
+              <div style="font-size:12px; color:var(--muted); margin-top:2px;">打开后先调用 Seedance 2.0 生成爆款开头，再自动拼接你的实拍出成片（关掉则直接用本地实拍秒出片）</div>
+            </div>
+            <div class="switch-toggle"></div>
+          </div>
+
+          <div class="ai-sub">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div>
+                <div style="font-size:12px; font-weight:700; color:var(--ink-2); margin-bottom:5px;">AI 开头场景</div>
+                <select id="aiScene" class="ipt">
+                  <option value="S03_Mall">商场货架惊喜发现（最爆款）</option>
+                  <option value="S01_Kitchen">阳光厨房对比展示</option>
+                  <option value="S02_Office">现代办公桌好物分享</option>
+                  <option value="S05_Bedside">温馨卧室床头仪式</option>
+                </select>
+              </div>
+              <div>
+                <div style="font-size:12px; font-weight:700; color:var(--ink-2); margin-bottom:5px;">上传 1 张产品图（锁定包装）</div>
+                <input id="aiRefImg" type="file" accept="image/*" class="ipt" style="padding:6px 10px;" />
+              </div>
+            </div>
+            <div id="aiKeyTip" style="display:none; margin-top:9px; font-size:12px; color:#b45309; background:#fffbeb; border:1px solid #fde68a; padding:8px 11px; border-radius:9px;">
+              提示：当前尚未配置 Kie.ai 密钥。请点右上角「填入 AI 密钥」保存 Key，或先关闭此开关直接测试本地混剪！
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 第 3 步 -->
+      <section class="card">
+        <div class="step-head">
+          <div class="step-title"><span class="step-num">3</span> 选片型和条数，一键出片</div>
+          <span class="step-hint">自动防重复 · 自动配音字幕</span>
+        </div>
+
+        <div class="choice-grid">
+          <button type="button" class="c-btn active" id="f-tiktok" onclick="setFmt('tiktok')">
+            <div class="ct">TikTok 15秒</div>
+            <div class="cs">9:16 竖屏快切</div>
+          </button>
+          <button type="button" class="c-btn" id="f-meta" onclick="setFmt('meta')">
+            <div class="ct">Meta 30秒</div>
+            <div class="cs">4:5 信息流投流</div>
+          </button>
+          <button type="button" class="c-btn" id="f-youtube" onclick="setFmt('youtube')">
+            <div class="ct">YouTube 横屏</div>
+            <div class="cs">16:9 宽屏 1080p</div>
+          </button>
+          <button type="button" class="c-btn" id="f-talk" onclick="setFmt('talk')">
+            <div class="ct">口播剪辑</div>
+            <div class="cs">真人口播+实拍</div>
+          </button>
+        </div>
+
+        <div id="talkRow" style="display:none; margin-bottom:14px; padding:11px 14px; border-radius:12px; background:var(--brand-soft); border:1px solid #c7d2fe; align-items:center; justify-content:space-between; gap:10px;">
+          <span id="talkStatus" style="font-size:12.5px; font-weight:600; color:#312e81;">请选一段真人口播视频（不选则自动用素材库最新口播）</span>
+          <button type="button" class="btn-ghost" style="padding:5px 11px; font-size:12px;" onclick="document.getElementById('talkInput').click()">选择口播视频</button>
+          <input id="talkInput" type="file" accept="video/*" style="display:none;" onchange="uploadTalk(this.files[0])" />
+        </div>
+
+        <div class="cnt-row">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span style="font-size:13px; font-weight:700; color:var(--ink-2);">出片数量</span>
+            <div class="seg">
+              <button type="button" class="active" id="c-1" onclick="setCnt(1)">生成 1 条</button>
+              <button type="button" id="c-3" onclick="setCnt(3)">批量 3 条</button>
+              <button type="button" id="c-5" onclick="setCnt(5)">批量 5 条</button>
+            </div>
+          </div>
+          <span style="font-size:12px; color:var(--muted);">批量时自动切换不同文案和镜头</span>
+        </div>
+
+        <button type="button" class="btn-go" id="btnGo" onclick="startGenerate()">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          <span id="btnGoTxt">一键全自动生成视频</span>
+        </button>
+        <div id="runMsg" class="msg"></div>
+      </section>
+    </div>
+
+    <!-- 右侧：极简成片预览台 -->
+    <aside class="preview-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <span style="font-size:14px; font-weight:800;">成片预览</span>
+        <span id="specTag" class="badge">TikTok · 9:16 · 15秒</span>
+      </div>
+      <div id="stage" class="stage">
+        <div style="font-size:14px; font-weight:700; color:#e2e8f0;">等待生成成片</div>
+        <div style="font-size:12px; margin-top:6px;">点左侧「一键全自动生成视频」，成片将立刻在这里播放</div>
+      </div>
+      <div id="actsBar" class="acts-bar"></div>
+      <div class="recent-list">
+        <div style="font-size:12px; font-weight:700; color:var(--muted); margin-bottom:2px;">最近生成的视频（点击播放）</div>
+        <div id="recentRows"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 极简 1 栏 AI 密钥弹窗 -->
+  <div id="keyMask" class="mask" onclick="if(event.target===this) closeKeyModal()">
+    <div class="modal">
+      <h3 style="font-size:17px; font-weight:800; margin-bottom:6px;">填入 AI 视频密钥（Kie.ai）</h3>
+      <p style="font-size:12.5px; color:var(--muted); line-height:1.6; margin-bottom:14px;">
+        1 个 Kie.ai Key 即可开启「AI 生成前 4 秒真人开头 + 自动混剪」（默认调用字节 Seedance 2.0）。密钥只存在你本机，不会上传。
+      </p>
+      <div id="keyStatLine" style="font-size:12px; font-weight:700; color:var(--brand); margin-bottom:8px;">当前状态：检测中...</div>
+      <input id="kieKeyIpt" class="ipt" type="password" placeholder="粘贴 KIE_API_KEY..." style="margin-bottom:12px;" />
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button type="button" class="btn-ghost" onclick="closeKeyModal()">取消</button>
+        <button type="button" class="btn-ghost" onclick="testKey()">测试连通</button>
+        <button type="button" class="btn-dark" onclick="saveKey()">保存并启用</button>
+      </div>
+      <div id="keyMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let PROD = { product_code: "krill_oil", display_name: "南极磷虾油", category: "supplements", total_clips: 0 };
+    let FMT = "tiktok";
+    let CNT = 1;
+    let USE_AI = false;
+    let KIE_OK = false;
+    let TALK_FILE = "";
+    let ACTIVE_VID = "";
+
+    const SCENE_PROMPTS = {
+      S03_Mall: "Authentic handheld smartphone UGC video inside a bright modern American retail aisle. A relatable 28-year-old American shopper smiles with genuine excitement holding up the exact product from the reference image keeping exact packaging and colors, saying enthusiastically: 'Wait, no way! I finally found this!' Bright natural light and crisp voice.",
+      S01_Kitchen: "Authentic handheld smartphone UGC video in a bright sunlit modern American kitchen. A relatable 30-year-old American creator smiles holding up the exact product from the reference image keeping exact packaging and colors, saying happily: 'Look what I finally switched to!' Bright morning window light and natural voice.",
+      S02_Office: "Authentic handheld smartphone UGC video at a clean sunlit modern American desk with a laptop and iced coffee. A relatable 29-year-old American creator holds up the exact product from the reference image keeping exact design, saying clearly: 'Why did nobody tell me about this upgrade sooner?' Bright natural light.",
+      S05_Bedside: "Authentic cozy American bedroom nightstand video under warm bedside lamp light. A relatable 27-year-old American creator picks up the exact product from the reference image keeping exact design, saying gently: 'My favorite evening routine upgrade.' Warm calm lighting and clear voice."
+    };
+
+    function toast(t) {
+      const el = document.getElementById("toast");
+      el.textContent = t; el.style.display = "block";
+      setTimeout(() => el.style.display = "none", 2600);
+    }
+
+    function fmtSpec() {
+      if (FMT === "meta") return { ad_format: "meta_long", aspect: "4:5", dur: 30, ch: "meta_dtc", label: "Meta · 4:5 · 30秒" };
+      if (FMT === "youtube") return { ad_format: "youtube_16_9", aspect: "16:9", dur: 30, ch: "youtube", label: "YouTube · 16:9 · 30秒" };
+      if (FMT === "talk") return { ad_format: "talking_head", aspect: "9:16", dur: 15, ch: "tiktok_shop", label: "口播剪辑 · 9:16" };
+      return { ad_format: "tiktok_15s", aspect: "9:16", dur: 15, ch: "tiktok_shop", label: "TikTok · 9:16 · 15秒" };
+    }
+
+    function updateGoButton() {
+      const sp = fmtSpec();
+      document.getElementById("specTag").textContent = sp.label;
+      document.getElementById("stage").classList.toggle("wide", sp.aspect === "16:9");
+      const txt = USE_AI
+        ? (CNT > 1 ? `AI 生成 ${CNT} 个开头 + 自动混剪成片` : "AI 生成 4 秒开头 + 自动混剪成片")
+        : (CNT > 1 ? `一键全自动批量生成 ${CNT} 条视频` : "一键全自动生成视频");
+      document.getElementById("btnGoTxt").textContent = txt;
+    }
+
+    function setFmt(f) {
+      FMT = f;
+      ["tiktok", "meta", "youtube", "talk"].forEach(x => document.getElementById("f-" + x).classList.toggle("active", x === f));
+      document.getElementById("talkRow").style.display = f === "talk" ? "flex" : "none";
+      updateGoButton();
+      recognizeProd(true);
+    }
+
+    function setCnt(n) {
+      CNT = n;
+      [1, 3, 5].forEach(x => document.getElementById("c-" + x).classList.toggle("active", x === n));
+      updateGoButton();
+    }
+
+    function toggleAiMode() {
+      USE_AI = !USE_AI;
+      document.getElementById("aiCard").classList.toggle("on", USE_AI);
+      document.getElementById("aiKeyTip").style.display = (USE_AI && !KIE_OK) ? "block" : "none";
+      updateGoButton();
+    }
+
+    function toggleScriptBox() {
+      const el = document.getElementById("scriptWrap");
+      el.style.display = el.style.display === "none" ? "block" : "none";
+    }
+
+    function pickQuick(name) {
+      document.getElementById("prodInput").value = name;
+      recognizeProd(true);
+    }
+
+    async function recognizeProd(autoFill = true) {
+      const q = document.getElementById("prodInput").value.trim();
+      if (!q) return;
+      const sp = fmtSpec();
+      const r = await fetch("/api/studio/recognize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: q, channel: sp.ch, variant: 0, target_duration: sp.dur })
+      });
+      const d = await r.json();
+      PROD = d;
+      const bar = document.getElementById("readyBar");
+      bar.classList.add("show");
+      document.getElementById("readyText").textContent =
+        `已识别：${d.display_name} · 现有可用素材 ${d.total_clips} 段 · 英文合规口播已自动配好`;
+      document.getElementById("clipHint").textContent =
+        d.total_clips >= 4 ? `已有 ${d.total_clips} 段素材，可直接出片` : "建议导入本地实拍文件夹（无素材也可演示试跑）";
+      if (autoFill) {
+        document.getElementById("hookBanner").value = d.suggested_banner || "";
+        document.getElementById("voScript").value = d.suggested_vo || "";
+      }
+    }
+
+    function openFolderPicker() {
+      const el = document.getElementById("folderInput");
+      el.value = "";
+      el.click();
+    }
+
+    async function importFolderFiles(fileList) {
+      const files = Array.from(fileList || []).filter(f => /\.(mp4|mov|m4v|mkv|avi)$/i.test(f.name));
+      if (!files.length) return toast("所选文件夹内没有视频文件");
+      const box = document.getElementById("upMsg");
+      box.className = "msg info";
+      let added = 0;
+      for (let i = 0; i < files.length; i++) {
+        box.textContent = `正在自动分类导入 (${i + 1}/${files.length})：${files[i].name}...`;
+        const fd = new FormData();
+        fd.append("product", PROD.product_code || "krill_oil");
+        fd.append("rel_path", files[i].webkitRelativePath || files[i].name);
+        fd.append("rr_index", String(i));
+        fd.append("auto_slice_long", "true");
+        fd.append("mode", FMT === "talk" ? "talking_head" : "smart");
+        fd.append("file", files[i]);
+        const r = await fetch("/api/studio/upload-folder-clip", { method: "POST", body: fd });
+        if (r.ok) {
+          const d = await r.json();
+          added += (d.added || 0);
+        }
+      }
+      box.className = "msg ok";
+      box.textContent = `文件夹导入完成！新增 ${added} 段可用镜头，现在点下方按钮就能直接出片。`;
+      recognizeProd(false);
+    }
+
+    async function quickScanPath(path) {
+      const box = document.getElementById("upMsg");
+      box.className = "msg info";
+      box.textContent = `正在秒扫本机目录：${path}...`;
+      const r = await fetch("/api/studio/import-local-folder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product: PROD.product_code || "krill_oil", src_folder: path, auto_slice_long: true, max_slices: 24, mode: "smart" })
+      });
+      const d = await r.json();
+      if (!r.ok) { box.className = "msg err"; box.textContent = d.detail || "导入失败"; return; }
+      pollJob(d.job_id,
+        j => { box.textContent = j.message; },
+        j => { box.className = "msg ok"; box.textContent = j.message; recognizeProd(false); },
+        j => { box.className = "msg err"; box.textContent = j.message; }
+      );
+    }
+
+    async function uploadTalk(file) {
+      if (!file) return;
+      document.getElementById("talkStatus").textContent = `正在载入口播：${file.name}...`;
+      const fd = new FormData();
+      fd.append("file", file);
+      const r = await fetch("/api/studio/upload-talking-head", { method: "POST", body: fd });
+      const d = await r.json();
+      if (r.ok) {
+        TALK_FILE = d.filename;
+        document.getElementById("talkStatus").textContent = `已载入口播：${file.name} (${d.duration}秒)`;
+      }
+    }
+
+    function pollJob(jobId, onTick, onDone, onErr) {
+      const t = setInterval(async () => {
+        try {
+          const r = await fetch(`/api/studio/jobs/${jobId}`);
+          const j = await r.json();
+          onTick(j);
+          if (j.status === "done") { clearInterval(t); onDone(j); }
+          else if (j.status === "error") { clearInterval(t); onErr(j); }
+        } catch (e) { clearInterval(t); onErr({ message: e.message }); }
+      }, 1800);
+    }
+
+    function showVideo(url, name, dlUrl, batchItems = []) {
+      ACTIVE_VID = name;
+      document.getElementById("stage").innerHTML = `<video controls playsinline src="${url}"></video>`;
+      let html = `<a class="btn-dark" style="flex:1;" href="${dlUrl || url}" download>下载 MP4</a>`;
+      html += `<button type="button" class="btn-ghost" onclick="openFolder()">打开成片目录</button>`;
+      if (batchItems.length > 1) {
+        const csv = batchItems.map(x => encodeURIComponent(x.video_id + ".mp4")).join(",");
+        html += `<a class="btn-ghost" style="width:100%; justify-content:center;" href="/api/studio/batch-zip?files=${csv}" download>打包下载本批全部 (${batchItems.length} 条 .zip)</a>`;
+      }
+      document.getElementById("actsBar").innerHTML = html;
+      loadOverview();
+    }
+
+    async function openFolder() {
+      const r = await fetch("/api/studio/open-output-folder", { method: "POST" });
+      if (r.ok) toast("已打开成片文件夹");
+    }
+
+    async function startGenerate() {
+      const btn = document.getElementById("btnGo");
+      const msg = document.getElementById("runMsg");
+      const sp = fmtSpec();
+
+      if (USE_AI && !KIE_OK) {
+        openKeyModal();
+        return toast("请先填入 Kie.ai 密钥，或关闭 AI 开头开关直接本地混剪");
+      }
+
+      btn.disabled = true;
+      msg.className = "msg info";
+
+      try {
+        let jobId = "";
+        if (USE_AI && FMT !== "talk") {
+          msg.textContent = `正在启动 AI 生成 ${CNT} 个真人开头并自动混剪（约 2~4 分钟，请耐心等待）...`;
+          const sc = document.getElementById("aiScene").value;
+          const fd = new FormData();
+          fd.append("product", PROD.product_code || "krill_oil");
+          fd.append("prompt", SCENE_PROMPTS[sc] || SCENE_PROMPTS.S03_Mall);
+          fd.append("scene_tag", sc);
+          fd.append("duration", "4");
+          fd.append("aspect_ratio", sp.aspect);
+          fd.append("count", String(CNT));
+          fd.append("auto_mix_after", "true");
+          fd.append("target_duration", String(sp.dur));
+          fd.append("vo_script", document.getElementById("voScript").value || "");
+          fd.append("hook_banner", document.getElementById("hookBanner").value || "");
+          fd.append("category", PROD.category || "supplements");
+          fd.append("channel", sp.ch);
+          const ref = document.getElementById("aiRefImg").files[0];
+          if (ref) fd.append("ref_image", ref);
+          const r = await fetch("/api/studio/ai-hook", { method: "POST", body: fd });
+          const d = await r.json();
+          if (!r.ok) throw new Error(d.detail || "启动失败");
+          jobId = d.job_id;
+        } else {
+          msg.textContent = `正在全自动选镜、配音并合成 ${CNT} 条不重复视频...`;
+          const r = await fetch("/api/studio/produce", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              product: PROD.product_code || "krill_oil",
+              query: document.getElementById("prodInput").value.trim(),
+              count: CNT,
+              engine: "ffmpeg",
+              ad_format: sp.ad_format,
+              aspect: sp.aspect,
+              target_duration: sp.dur,
+              category: PROD.category || "general_ecom",
+              channel: sp.ch,
+              hook_source: "auto",
+              max_overlap: 1,
+              keep_hook_audio: true,
+              burn_subtitles: true,
+              auto_rotate_scripts: true,
+              demo_if_empty: true,
+              talking_head_file: TALK_FILE,
+              hook_banner: document.getElementById("hookBanner").value,
+              vo_script: document.getElementById("voScript").value,
+            })
+          });
+          const d = await r.json();
+          if (!r.ok) throw new Error(d.detail || "启动失败");
+          jobId = d.job_id;
+        }
+
+        pollJob(
+          jobId,
+          j => { msg.textContent = j.message; },
+          j => {
+            btn.disabled = false;
+            msg.className = "msg ok";
+            msg.textContent = j.message;
+            const items = j.result?.items || [];
+            if (items.length && items[0].play_url) {
+              showVideo(items[0].play_url, items[0].video_id + ".mp4", items[0].download_url, items);
+            } else if (j.result?.play_url) {
+              showVideo(j.result.play_url, j.result.clip_name || "output.mp4", j.result.download_url, []);
+            }
+          },
+          j => { btn.disabled = false; msg.className = "msg err"; msg.textContent = j.message; }
+        );
+      } catch (e) {
+        btn.disabled = false;
+        msg.className = "msg err";
+        msg.textContent = e.message;
+      }
+    }
+
+    async function loadOverview() {
+      const r = await fetch("/api/studio/overview");
+      const d = await r.json();
+      KIE_OK = !!d.kie_configured;
+      document.getElementById("aiDot").className = KIE_OK ? "dot live" : "dot";
+      document.getElementById("aiStat").textContent = KIE_OK ? "AI 开头已就绪" : "本地混剪就绪";
+      document.getElementById("aiKeyTip").style.display = (USE_AI && !KIE_OK) ? "block" : "none";
+
+      const vids = d.rendered_videos || [];
+      document.getElementById("recentRows").innerHTML = vids.slice(0, 5).map(v => `
+        <div class="r-row ${v.filename === ACTIVE_VID ? 'active' : ''}" onclick="showVideo('${v.play_url}', '${v.filename}', '${v.download_url}')">
+          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600;">${v.filename}</span>
+          <span style="color:var(--muted); flex-shrink:0;">${v.size_mb}M</span>
+        </div>
+      `).join("") || `<div style="font-size:12px; color:var(--muted);">暂无成片，点左侧按钮马上出第一条！</div>`;
+
+      if (vids.length && !ACTIVE_VID) {
+        showVideo(vids[0].play_url, vids[0].filename, vids[0].download_url);
+      }
+    }
+
+    async function loadQuickFolders() {
+      try {
+        const r = await fetch("/api/studio/suggest-local-folders");
+        const d = await r.json();
+        const list = (d.folders || []).slice(0, 3);
+        const box = document.getElementById("quickFolders");
+        if (!list.length) return;
+        box.innerHTML = `<span style="font-size:11.5px; color:var(--muted);">本机秒扫：</span>` + list.map(f => {
+          const esc = f.path.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+          return `<button type="button" class="q-pill" style="font-size:11.5px;" onclick="quickScanPath('${esc}')">${f.name} (${f.video_count}段)</button>`;
+        }).join("");
+      } catch (e) {}
+    }
+
+    async function openKeyModal() {
+      document.getElementById("keyMask").classList.add("open");
+      document.getElementById("keyMsg").className = "msg";
+      const r = await fetch("/api/studio/ai-config");
+      const d = await r.json();
+      document.getElementById("keyStatLine").textContent = d.kie_configured
+        ? `当前状态：已配置 (${d.kie_masked})`
+        : "当前状态：未配置（填入后即可开启 AI 真人开头）";
+    }
+    function closeKeyModal() { document.getElementById("keyMask").classList.remove("open"); }
+
+    async function saveKey() {
+      const k = document.getElementById("kieKeyIpt").value.trim();
+      const box = document.getElementById("keyMsg");
+      if (!k) { box.className = "msg err"; box.textContent = "请先粘贴 KIE_API_KEY"; return; }
+      const r = await fetch("/api/studio/ai-config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kie_api_key: k })
+      });
+      if (r.ok) {
+        document.getElementById("kieKeyIpt").value = "";
+        box.className = "msg ok";
+        box.textContent = "密钥已保存并实时生效！";
+        loadOverview();
+        openKeyModal();
+      }
+    }
+
+    async function testKey() {
+      const box = document.getElementById("keyMsg");
+      box.className = "msg info";
+      box.textContent = "正在测试 Kie.ai 连通性...";
+      const r = await fetch("/api/studio/ai-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: "kie" })
+      });
+      const d = await r.json();
+      box.className = d.ok ? "msg ok" : "msg err";
+      box.textContent = d.message;
+    }
+
+    recognizeProd(true);
+    loadOverview();
+    loadQuickFolders();
+    updateGoButton();
+  </script>
+</body>
+</html>
