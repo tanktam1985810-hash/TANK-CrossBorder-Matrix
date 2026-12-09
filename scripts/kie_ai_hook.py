@@ -172,25 +172,58 @@ def _generate_via_fal(
 
 
 def upload_reference_image(image_path: Path, api_key: str) -> str:
-    """上传本地产品参考图到 Kie.ai 临时图床，返回可直接供视频模型使用的 downloadUrl"""
+    """上传本地产品参考图到 Kie.ai 临时图床（大图自动压缩至 1440px 内防超时），返回 downloadUrl"""
     if not image_path.exists():
         raise FileNotFoundError(f"参考图不存在：{image_path}")
 
+    upload_path = image_path
+    tmp_jpg: Path | None = None
+    try:
+        if image_path.stat().st_size > 1_800_000 or image_path.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
+            from PIL import Image
+            im = Image.open(image_path).convert("RGB")
+            im.thumbnail((1440, 1440))
+            tmp_jpg = image_path.parent / f"_compressed_{image_path.stem}.jpg"
+            im.save(tmp_jpg, format="JPEG", quality=90, optimize=True)
+            upload_path = tmp_jpg
+    except Exception:
+        upload_path = image_path
+
     headers = {"Authorization": f"Bearer {api_key}"}
-    mime = "image/png" if image_path.suffix.lower() == ".png" else "image/jpeg"
-    with image_path.open("rb") as f:
-        files = {"file": (image_path.name, f, mime)}
-        data = {"uploadPath": "tastake/product-refs", "fileName": image_path.name}
-        with httpx.Client(timeout=60.0) as client:
-            resp = client.post(_kie_upload_url(), headers=headers, files=files, data=data)
-            resp.raise_for_status()
-            body = resp.json()
+    mime = "image/png" if upload_path.suffix.lower() == ".png" else "image/jpeg"
+    last_err: Exception | None = None
+    body: dict = {}
+    try:
+        for attempt in range(2):
+            try:
+                with upload_path.open("rb") as f:
+                    files = {"file": (upload_path.name, f, mime)}
+                    data = {"uploadPath": "tastake/product-refs", "fileName": upload_path.name}
+                    with httpx.Client(timeout=60.0) as client:
+                        resp = client.post(_kie_upload_url(), headers=headers, files=files, data=data)
+                        if resp.status_code in (401, 403):
+                            raise RuntimeError("Kie.ai 密钥无效或已过期（HTTP 401/403），请在工作台右上角「填入 AI 密钥」更换最新有效的 KIE_API_KEY！")
+                        resp.raise_for_status()
+                        body = resp.json()
+                last_err = None
+                break
+            except RuntimeError:
+                raise
+            except Exception as exc:
+                last_err = exc
+                time.sleep(1.5)
+        if last_err is not None:
+            raise RuntimeError(f"产品参考图上传 Kie.ai 失败（请检查网络/代理或密钥）：{last_err}") from last_err
+    finally:
+        if tmp_jpg and tmp_jpg.exists():
+            tmp_jpg.unlink(missing_ok=True)
 
     # 兼容 Kie.ai 返回结构：data.downloadUrl / data.fileUrl / downloadUrl
     d = body.get("data") if isinstance(body.get("data"), dict) else body
     url = d.get("downloadUrl") or d.get("fileUrl") or d.get("url")
     if not url:
-        raise RuntimeError(f"上传参考图未返回 downloadUrl：{body}")
+        msg = body.get("msg") or body.get("message") or str(body)
+        raise RuntimeError(f"参考图上传未返回可用地址（{msg}），请检查 KIE_API_KEY 是否有效或有余额。")
     return str(url)
 
 
@@ -335,11 +368,18 @@ def generate_kie_hook(
             payload = _build_payload(m)
             print(f"🚀 正在向 Kie.ai 提交任务（模型={m}, 时长={duration}s, 比例={aspect_ratio}, 原生音频={generate_audio}）...", flush=True)
             resp = client.post(f"{_kie_jobs_base()}/createTask", headers=headers, json=payload)
+            if resp.status_code in (401, 403):
+                raise RuntimeError("Kie.ai 密钥无效或已过期（HTTP 401/403），请在工作台「填入 AI 密钥」更换有效 KIE_API_KEY！")
+            if resp.status_code == 402:
+                raise RuntimeError("Kie.ai 账户积分余额不足（HTTP 402），请先充值后再生成 AI 视频开头！")
             resp.raise_for_status()
             create_data = resp.json()
-            if create_data.get("code") == 200 and (create_data.get("data") or {}).get("taskId"):
+            code_val = create_data.get("code")
+            if code_val == 200 and (create_data.get("data") or {}).get("taskId"):
                 used_model = m
                 break
+            if code_val in (401, 402, 403):
+                raise RuntimeError(f"Kie.ai 鉴权或余额异常（code={code_val}：{create_data.get('msg') or create_data}），请检查 KIE_API_KEY 与余额！")
             print(f"⚠️ 模型 [{m}] 暂不可用或返回异常：{create_data}，尝试下一个备用模型...", flush=True)
 
     if not used_model:

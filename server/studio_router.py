@@ -1249,6 +1249,7 @@ async def studio_upload_clip(
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest_file = dest_dir / f"{prefix}{raw_name}"
     dest_file.write_bytes(await file.read())
+    batch_mix.purge_demo_assets(safe_prod)
     return {
         "uploaded": True,
         "product": safe_prod,
@@ -1404,6 +1405,7 @@ async def studio_upload_folder_clip(
         if dest_file.exists():
             return {"status": "duplicate", "filename": final_name, "stage": stage, "added": 0}
         shutil.move(str(tmp_file), str(dest_file))
+        batch_mix.purge_demo_assets(safe_prod)
         return {
             "status": "imported",
             "filename": final_name,

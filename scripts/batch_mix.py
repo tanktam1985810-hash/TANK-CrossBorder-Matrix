@@ -250,13 +250,44 @@ def append_used_log(log_file: Path, records: list[dict]):
         writer.writerows(records)
 
 
-def ensure_demo_assets_if_empty(product: str) -> bool:
-    """当服务器/本地首次测试尚未放入真实素材时，自动生成 4 段 2s 占位视频以便云端插件立刻跑通验证"""
+def purge_demo_assets(product: str) -> int:
+    """只要该产品已有任意真实视频素材，立刻清理旧的纯色 DEMO_*.mp4 占位片，绝不污染真实成片！"""
     product_dir = ROOT_DIR / "assets" / product
+    removed = 0
+    for stage in STAGES:
+        stage_dir = product_dir / stage
+        if not stage_dir.exists():
+            continue
+        for p in stage_dir.glob("DEMO_*.mp4"):
+            try:
+                p.unlink()
+                removed += 1
+            except OSError:
+                pass
+    return removed
+
+
+def _list_all_real_clips(product_dir: Path) -> list[Path]:
+    all_stages = (*STAGES, "05_Proof", "06_Offer", AI_HOOK_DIR, CREATOR_HOOK_DIR)
+    clips: list[Path] = []
+    for st in all_stages:
+        for p in list_media(product_dir / st, VIDEO_EXTS):
+            if not p.name.startswith("DEMO_"):
+                clips.append(p)
+    return clips
+
+
+def ensure_demo_assets_if_empty(product: str) -> bool:
+    """仅当该产品下完全没有任何真实视频素材时，才生成 4 段 4s 占位视频以便首次演示跑通"""
+    product_dir = ROOT_DIR / "assets" / product
+    if _list_all_real_clips(product_dir):
+        purge_demo_assets(product)
+        return False
+
     seeded = False
     colors = {
-        "01_Hook": "0x991b1b" if product == "krill_oil" else ("0x0f766e" if product == "focus_pouch" else "0x312e81"),
-        "02_Pain": "0x1e293b",
+        "01_Hook": "0x1e293b",
+        "02_Pain": "0x0f172a",
         "03_Product": "0x1e3a8a",
         "04_CTA": "0x0f766e",
     }
@@ -269,9 +300,8 @@ def ensure_demo_assets_if_empty(product: str) -> bool:
             out_clip = stage_dir / f"DEMO_{stage.lower()}_01.mp4"
             cmd = [
                 "ffmpeg", "-y",
-                "-f", "lavfi", "-i", f"color=c={colors[stage]}:s=1080x1920:d=2",
-                "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
-                "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                "-f", "lavfi", "-i", f"color=c={colors[stage]}:s=1080x1920:d=4",
+                "-t", "4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an",
                 str(out_clip), "-loglevel", "error",
             ]
             subprocess.run(cmd, check=False)
@@ -349,13 +379,14 @@ def build_unique_combos(
     ad_format: str = "tiktok_15s",
     category: str = "",
     channel: str = "",
+    auto_relax: bool = True,
 ) -> list[dict]:
     """
-    全渠道多品类防同质化组合引擎 v3.0：
+    全渠道多品类防同质化组合引擎 v3.1：
       1. 支持保健品 / 健康智能 / 数码任意 SKU（通过 products_config.json 动态加载）；
       2. 支持达人授权真人开头（01_Creator_Hook + 授权到期拦截）与 AI 独占开头（01_AI_Hook）；
-      3. 支持 15 秒 TikTok 爆款快切（tiktok_15s）与 30~60 秒独立站 Meta 长广告（meta_long，6段直效结构）；
-      4. 场景标签自动匹配（--scene）+ 强防同质化（--max-overlap 0/1）+ 连拍编号防重！
+      3. 只要产品存在真实实拍视频，自动清除旧纯色 DEMO 占位片，并自动跨阶段借调补齐空目录；
+      4. 场景标签自动匹配（--scene）+ 强防同质化（--max-overlap 0/1）+ 少素材测试自动平滑放宽！
     """
     if seed is not None:
         random.seed(seed)
@@ -364,10 +395,13 @@ def build_unique_combos(
     eff_category = category.strip() or meta.get("category", "supplements")
     eff_channel = channel.strip() or ("meta_dtc" if ad_format == "meta_long" else meta.get("default_channel", "tiktok_shop"))
 
-    if demo_if_empty:
+    product_dir = ROOT_DIR / "assets" / product
+    all_real_clips = _list_all_real_clips(product_dir)
+    if all_real_clips:
+        purge_demo_assets(product)
+    elif demo_if_empty:
         ensure_demo_assets_if_empty(product)
 
-    product_dir = ROOT_DIR / "assets" / product
     log_file = ROOT_DIR / "logs" / "used_combos.csv"
     history = load_usage_history(log_file, product, recent_window=recent_window)
     used_sigs: set[str] = history["used_sigs"]
@@ -394,14 +428,19 @@ def build_unique_combos(
     random.shuffle(unused_ai_hooks)
 
     stage_files: dict[str, list[Path]] = {}
-    for stage in STAGES:
+    for st_idx, stage in enumerate(STAGES):
         files = list_media(product_dir / stage, VIDEO_EXTS)
         if stage == "01_Hook" and not files and (unused_ai_hooks or valid_creator_hooks):
             stage_files[stage] = []
             continue
+        if not files and all_real_clips:
+            # 某阶段为空但产品已有其他真实素材时，按旋转偏移借调真实素材，绝不退回纯色占位片！
+            shifted = all_real_clips[st_idx % len(all_real_clips):] + all_real_clips[:st_idx % len(all_real_clips)]
+            stage_files[stage] = shifted
+            continue
         if not files:
             raise FileNotFoundError(
-                f"缺少素材：请在 {product_dir / stage} 放入至少 1 个视频文件（.mp4/.mov）！"
+                f"缺少素材：请在 {product_dir / stage} 放入至少 1 个视频文件（.mp4/.mov），或点击工作台「选择本地文件夹自动导入」！"
             )
         stage_files[stage] = files
 
@@ -475,48 +514,62 @@ def build_unique_combos(
         best_choice = None
         best_score = None
 
-        for h in hook_candidates:
-            # 若实拍 Hook 充足，强制同批次不重复开头
-            if not using_ai_hook and h.name in batch_hooks_used and len(stage_files["01_Hook"]) >= idx:
-                continue
-            for p in pain_cands:
-                for pr in prod_cands:
-                    for c in cta_cands:
-                        combo = (h, p, pr, c)
-                        sig_raw = "|".join(x.name for x in combo)
-                        sig = hashlib.md5(f"{product}:{sig_raw}".encode("utf-8")).hexdigest()[:12]
-                        if sig in used_sigs or sig in batch_sigs:
-                            continue
+        # 渐进式防重搜索：优先严格遵守 max_overlap 与零重复；若同事仅放了 4~8 段测试素材，开启 auto_relax 后平滑放宽而不是红框报错！
+        relax_passes = [(max_overlap, False, True)]
+        if auto_relax:
+            for ov_lvl in (max(1, max_overlap), 2, 4):
+                if (ov_lvl, False, True) not in relax_passes:
+                    relax_passes.append((ov_lvl, False, True))
+            relax_passes.append((4, True, False))
 
-                        cand_set = {x.name for x in combo}
-                        batch_max_ov = max((len(cand_set & s) for s in batch_clip_sets), default=0)
-                        recent_max_ov = max((len(cand_set & s) for s in recent_clip_sets), default=0)
+        for cur_max_ov, allow_dup_sig, prefer_distinct_clips in relax_passes:
+            for h in hook_candidates:
+                if not using_ai_hook and not allow_dup_sig and h.name in batch_hooks_used and len(stage_files["01_Hook"]) >= idx:
+                    continue
+                for p in pain_cands:
+                    for pr in prod_cands:
+                        for c in cta_cands:
+                            combo = (h, p, pr, c)
+                            cand_set = {x.name for x in combo}
+                            # 当产品有多段素材时，优先避免同一条视频里连续重复完全相同的镜头文件
+                            if prefer_distinct_clips and len(all_real_clips) >= 4 and len(cand_set) < 4:
+                                continue
+                            sig_raw = "|".join(x.name for x in combo)
+                            sig = hashlib.md5(f"{product}:{sig_raw}".encode("utf-8")).hexdigest()[:12]
+                            if not allow_dup_sig and (sig in used_sigs or sig in batch_sigs):
+                                continue
 
-                        if batch_max_ov > max_overlap or recent_max_ov > max_overlap:
-                            continue
+                            batch_max_ov = max((len(cand_set & s) for s in batch_clip_sets), default=0)
+                            recent_max_ov = max((len(cand_set & s) for s in recent_clip_sets), default=0)
 
-                        adj_penalty = 1 if _has_same_or_adjacent_take(combo) else 0
-                        scene_penalty = sum(_scene_match_tier(x.name, effective_scene) for x in combo[1:])
-                        score = (
-                            batch_max_ov,
-                            recent_max_ov,
-                            scene_penalty,
-                            adj_penalty,
-                            sum(batch_clip_counts.get(x.name, 0) for x in combo),
-                            sum(clip_counts.get(x.name, 0) for x in combo),
-                            random.random(),
-                        )
-                        if best_score is None or score < best_score:
-                            best_score = score
-                            best_choice = (sig, combo, batch_max_ov, recent_max_ov)
-                            # 命中“零重叠 + 同场景无缝衔接 + 无相邻连拍 + 全新未用镜头”直接锁定
-                            if score[:6] == (0, 0, 0, 0, 0, 0):
-                                break
-                    if best_score is not None and best_score[:6] == (0, 0, 0, 0, 0, 0):
+                            if batch_max_ov > cur_max_ov or recent_max_ov > cur_max_ov:
+                                continue
+
+                            adj_penalty = 1 if _has_same_or_adjacent_take(combo) else 0
+                            dup_in_video_penalty = 4 - len(cand_set)
+                            scene_penalty = sum(_scene_match_tier(x.name, effective_scene) for x in combo[1:])
+                            score = (
+                                dup_in_video_penalty,
+                                batch_max_ov,
+                                recent_max_ov,
+                                scene_penalty,
+                                adj_penalty,
+                                sum(batch_clip_counts.get(x.name, 0) for x in combo),
+                                sum(clip_counts.get(x.name, 0) for x in combo),
+                                random.random(),
+                            )
+                            if best_score is None or score < best_score:
+                                best_score = score
+                                best_choice = (sig, combo, batch_max_ov, recent_max_ov)
+                                if score[:7] == (0, 0, 0, 0, 0, 0, 0):
+                                    break
+                        if best_score is not None and best_score[:7] == (0, 0, 0, 0, 0, 0, 0):
+                            break
+                    if best_score is not None and best_score[:7] == (0, 0, 0, 0, 0, 0, 0):
                         break
-                if best_score is not None and best_score[:6] == (0, 0, 0, 0, 0, 0):
+                if best_score is not None and best_score[:7] == (0, 0, 0, 0, 0, 0, 0):
                     break
-            if best_score is not None and best_score[:6] == (0, 0, 0, 0, 0, 0):
+            if best_choice is not None:
                 break
 
         if best_choice is None:
@@ -904,9 +957,10 @@ def export_ffmpeg(
         saturation = round(random.uniform(0.98, 1.05), 3)
         zoom = round(random.uniform(1.02, 1.06), 3)
 
-        # 若开启 keep_hook_audio 且第 1 段钩子自带原生音轨，则完整保留 AI 素人原声，再从第 2 段切入 TTS 产品介绍！
+        # 仅当第 1 段确实是 AI/达人原生开口钩子（绝不包含 DEMO 占位片或普通实拍环境声）时，才保留第 1 段原声！
         hook_dur, hook_has_audio = _probe_video_meta(item["clips"][0])
-        use_native_hook_audio = bool(keep_hook_audio and hook_has_audio and len(item["clips"]) >= 2)
+        is_talking_hook_origin = item.get("hook_origin") in ("ai", "creator") and not item["clips"][0].name.startswith("DEMO_")
+        use_native_hook_audio = bool(keep_hook_audio and is_talking_hook_origin and hook_has_audio and len(item["clips"]) >= 2)
         effective_hook_text = hook_banner_override.strip() or item.get("hook_text", "")
 
         # 自动生成英文 TTS 配音 + TikTok 安全区 ASS 字幕 + 15秒快切防循环分镜
@@ -1026,7 +1080,12 @@ def export_ffmpeg(
             filter_parts.append("[ahook][avo]concat=n=2:v=0:a=1[aout]")
             audio_map = ["-map", "[aout]", "-c:a", "aac", "-shortest"]
         elif use_native_hook_audio:
-            audio_map = ["-map", "0:a", "-c:a", "aac", "-shortest"]
+            # 用 apad 自动补齐静音到视频总长，严禁 -shortest 把整条 15 秒视频截断成只有 1~2 秒！
+            filter_parts.append(
+                f"[0:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:{hook_dur:.2f},"
+                f"asetpts=PTS-STARTPTS,loudnorm=I=-14:TP=-1.5:LRA=11,apad[aout]"
+            )
+            audio_map = ["-map", "[aout]", "-c:a", "aac", "-shortest"]
         elif chosen_vo and Path(chosen_vo).exists():
             vo_idx = n
             cmd.extend(["-i", str(chosen_vo)])

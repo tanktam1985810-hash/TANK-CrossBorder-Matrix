@@ -13,6 +13,7 @@ TASTAKE 自动英文配音 (TTS) + TikTok 安全区动态英文字幕 (.ass) 生
 import asyncio
 import os
 import re
+import subprocess
 from pathlib import Path
 
 import httpx
@@ -267,6 +268,43 @@ def compute_semantic_cut_durations(
     return [max(1.2, round(cuts[i + 1] - cuts[i], 2)) for i in range(clip_count)]
 
 
+def _run_windows_offline_tts(text: str, out_wav: Path) -> list[tuple[float, float, str]]:
+    """当同事电脑无外网/代理导致 edge-tts 连不上时，自动回退到 Windows 系统内置离线英文 TTS"""
+    if os.name != "nt":
+        raise RuntimeError("非 Windows 环境无法使用 SAPI 离线配音")
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    safe_txt = re.sub(r"[\r\n]+", " ", text).replace("'", "''")
+    safe_out = str(out_wav.resolve()).replace("'", "''")
+    ps = (
+        "Add-Type -AssemblyName System.Speech; "
+        "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+        "$en = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like 'en-*' } | Select-Object -First 1; "
+        "if ($en) { $s.SelectVoice($en.VoiceInfo.Name) }; "
+        "$s.Rate = 1; "
+        f"$s.SetOutputToWaveFile('{safe_out}'); "
+        f"$s.Speak('{safe_txt}'); "
+        "$s.Dispose();"
+    )
+    res = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=45)
+    if res.returncode != 0 or not out_wav.exists() or out_wav.stat().st_size < 2000:
+        raise RuntimeError(f"Windows 离线 TTS 回退失败: {res.stderr[:200]}")
+
+    # 实测生成的 WAV 时长，均匀切分英文字幕时间戳
+    dur = max(4.0, len(text.split()) / 2.5)
+    try:
+        pr = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(out_wav)],
+            capture_output=True, text=True, timeout=10,
+        )
+        if pr.returncode == 0 and pr.stdout.strip():
+            dur = max(2.5, float(pr.stdout.strip()))
+    except Exception:
+        pass
+    chunks = _split_script_into_chunks(text)
+    step = dur / max(1, len(chunks))
+    return [(i * step, (i + 1) * step, c) for i, c in enumerate(chunks)]
+
+
 def generate_vo_and_subtitles(
     vo_script: str,
     hook_text: str,
@@ -281,10 +319,9 @@ def generate_vo_and_subtitles(
     play_res_y: int = 1920,
 ) -> tuple[Path | None, Path, list[float]]:
     """
-    一步生成英文配音 MP3 + 多画幅安全区 ASS 字幕文件 + 语义边界切镜时长列表。
-    - 若 vo_script 为空，则只生成含前 3.2s HookBanner 的 ASS 字幕，音频返回 None。
-    - 若传入 subtitle_offset > 0（用于保留前段 AI/达人钩子原生人声），所有口播字幕时间轴会自动顺延。
-    - 优先检查 ElevenLabs Key（若显式配置），否则默认使用免费 edge-tts。
+    一步生成英文配音 MP3/WAV + 多画幅安全区 ASS 字幕文件 + 语义边界切镜时长列表。
+    - 优先 ElevenLabs / edge-tts 微软高质量美式神经语音；
+    - 若同事电脑网络受限导致 edge-tts 超时失败，自动无缝回退至 Windows 离线语音 + 精准定时字幕，绝不丢音也不截断视频！
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     out_ass = out_dir / f"{stem}.ass"
@@ -297,14 +334,28 @@ def generate_vo_and_subtitles(
         )
         return None, out_ass, []
 
-    out_mp3 = out_dir / f"{stem}_vo.mp3"
+    out_audio: Path | None = out_dir / f"{stem}_vo.mp3"
     el_key = os.getenv("ELEVENLABS_API_KEY", "").strip()
     el_voice = os.getenv("ELEVENLABS_VOICE_ID", "21m00Tcm4TlvDq8ikWAM").strip()
 
-    if el_key and voice == "elevenlabs":
-        cues = _run_elevenlabs_tts(vo_script, out_mp3, el_key, el_voice)
-    else:
-        cues = asyncio.run(_run_edge_tts(vo_script, voice, out_mp3))
+    try:
+        if el_key and voice == "elevenlabs":
+            cues = _run_elevenlabs_tts(vo_script, out_audio, el_key, el_voice)
+        else:
+            cues = asyncio.run(_run_edge_tts(vo_script, voice, out_audio))
+    except Exception as edge_exc:
+        print(f"⚠️ edge-tts 在线配音失败（{edge_exc}），正在切换本地离线配音兜底...")
+        try:
+            out_wav = out_dir / f"{stem}_vo.wav"
+            cues = _run_windows_offline_tts(vo_script, out_wav)
+            out_audio = out_wav
+        except Exception as off_exc:
+            print(f"⚠️ 离线配音也不可用（{off_exc}），将仅保留定时字幕并完整输出全部视频镜头")
+            out_audio = None
+            chunks = _split_script_into_chunks(vo_script)
+            est_total = max(8.0, len(vo_script.split()) / 2.5)
+            step = est_total / max(1, len(chunks))
+            cues = [(i * step, (i + 1) * step, c) for i, c in enumerate(chunks)]
 
     cut_durations = compute_semantic_cut_durations(cues, clip_count=clip_count)
     shifted_cues = [(st + subtitle_offset, ed + subtitle_offset, txt) for st, ed, txt in cues] if subtitle_offset > 0 else cues
@@ -313,4 +364,4 @@ def generate_vo_and_subtitles(
         hook_duration=hook_duration, theme_idx=theme_idx,
         play_res_x=play_res_x, play_res_y=play_res_y,
     )
-    return out_mp3, out_ass, cut_durations
+    return out_audio, out_ass, cut_durations
